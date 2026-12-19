@@ -1,0 +1,304 @@
+# Hibiki progress
+
+Base: MetrolistGroup/Metrolist `d79185f`, branch `feat/hibiki`.
+Bundle ID intentionally kept as `com.metrolist.MetrolistApp` so overwriting an existing install preserves data.
+
+## Baseline / verification status
+
+- Temurin 25.0.5.1+2 and Gradle 9.9.3 installed under `~/workspace/tools/` (outside repo).
+- **Local Gradle compile is blocked**: Java processes in this VM cannot open direct TCP
+  connections (sandbox returns "Other TCP connections is turned off"), so Gradle cannot
+  download dependencies. curl/Python can fetch through the egress proxy; Java cannot.
+  Therefore no Kotlin compile/test has passed locally yet. Do not claim otherwise.
+- Unblock options: (a) Muse Settings -> Permissions -> Direct network protocols ->
+  other_tcp = Ask, then rerun `./gradlew :shared:compileKotlinDesktop`; or
+  (b) verify on GitHub Actions macOS via `.github/workflows/hibiki-ios.yml`.
+- ktlint 1.8.0 (standalone, downloaded via curl) passes with `--format` on every changed
+  Kotlin file. That checks style/syntax shape only, not types.
+
+## Batch 1: appearance (committed b3dc10a)
+
+- [x] Display name Hibiki (app + widget Info.plist, `app_name` string).
+- [x] Primary app icon: Audiowide "hibiki" white on purple gradient, 1024x1024.
+      Alternate-icon switching already existed upstream.
+- [x] Blurred-artwork player background is now the default (existing upstream style).
+- [x] Slim (icon-only) bottom navigation is now the default (existing upstream mode).
+- [x] HD badge under the seek bar; tapping opens the existing song-details sheet
+      (codec/bitrate/sample rate/size). Bit depth is not stored upstream yet.
+- [x] Search tab discovery header: genre tiles + chart ranking (Japan/Global/Rising
+      tabs) from the existing home moods/charts feed. The three tabs currently share
+      one chart feed for the configured content region; splitting them needs separate
+      chart requests (unverified).
+- [x] Settings foundation: Hibiki group in Playback settings (study mode, upsampling,
+      bit-perfect, font preset). Theme light/dark, EQ, gapless, crossfade, sleep
+      timer, volume normalization, backup export/import already existed upstream.
+- [x] Study mode: settings switch -> full-screen overlay, large clock + artwork
+      (portrait clock above artwork, landscape artwork left / clock right), dim/hide
+      tap layer, no timer. Screen-off prevention wired through the existing
+      `IosScreenAwake`/`idleTimerDisabled` path (`mapIosDeviceSettings(studyMode=...)`).
+- Player button row keeps upstream layout (lyrics/like/share, shuffle/prev/play/next/
+  repeat, cast/queue/menu). Full Amazon-Music pixel rearrangement not done; doing it
+  blind without a compile/render loop risks breaking the 3.5k-line player.
+
+## Batch 2: local files (NOT done yet)
+
+- Upstream has: downloaded-file playback, playlists, backup (DB+settings), lyrics
+  editing + LRC parsing, `local_` song-id convention, document picker
+  (`IosNativeFiles.kt`), cached-audio table (`IosAudioDownloadManager.kt`).
+- Missing: importing user files/folders (MP3/FLAC/WAV/AAC), tag/artwork reading,
+  local-song creation/listing in Library, title/artwork editing, .lrc file import.
+- Next step: implement import on top of `IosNativeFiles` picker + copy into app
+  storage + `local_<hash>` SongItem + playback branch in the stream resolver.
+  Do this only once a compile loop exists (see baseline blocker); it touches DB,
+  playback resolution and Library UI, so blind edits are likely to break playback.
+- Investigation details for that work:
+  - Do NOT reuse `CachedAudioEntity` for imported files: its reconcile deletes rows
+    (and files under Caches) that are not flat files in managed directories, and
+    playback failure quarantines/deletes `clientName="local"` entries. Use a new
+    kind with all branches audited, or a new table + DB migration
+    (`DATABASE_VERSION=72`, schema JSON, backup validation).
+  - Local playback branch must go at the entry of
+    `IosPlaybackController.resolveAudioResource()`; otherwise cache-miss falls into
+    the YouTube resolver with a `local_` id and loops. Preload uses the same path.
+  - Picker (`IosNativeFiles.pickDocument`) is single-file Import mode only;
+    multi/folder needs delegate rework, security-scoped copy completion, and
+    atomic `.part` -> rename. `readPickedFile` loads all bytes (not for audio).
+  - No tag reader exists (no AVMetadata/ID3/FLAC parser). `saveAudio()` rejects
+    FLAC (https + MIME whitelist); FLAC playback via AVPlayer needs device check.
+  - Library has no local-songs collection; `isDownloaded` reuse conflicts with
+    delete/quarantine logic. Needs DAO query + UI section.
+  - .lrc import is small: pick text -> `LyricsRepository.saveCustomLyrics()`
+    (parser already handles LRC). Local songs without lyrics must short-circuit
+    provider lookup in `getLyrics()`.
+  - Title/artist edit exists (`customTitle/customArtist`, `EditSongDialog`) but is
+    not exposed on iOS mobile; artwork edit needs a new column + relative path +
+    Coil mapper (playlist-cover pattern), not a local path in `thumbnailUrl`.
+  - Backup zip contains DB + settings only, not audio/artwork/font files;
+    including files needs format revision (`BackupFormat` entry/size limits).
+
+## Batch 3: audio + fonts (committed after b3dc10a)
+
+- [x] Upsampling setting (Off/48/96/192 kHz, default 192) applied via
+      `AVAudioSession.setPreferredSampleRate` in `configureAudioSession`.
+- [x] Bit-perfect switch: bypasses EQ (`EqualizerProfiles` returns disabled config)
+      and leaves the session sample rate untouched.
+- [x] EQ: existing MetroEQ, unchanged.
+- [x] Bundled fonts (OFL, from google/fonts): M PLUS Rounded 1c, Shippori Mincho,
+      DotGothic16, Rampart One, Kaisei Decol, Yusei Magic, Zen Dots in
+      `composeResources/font/hibiki_*.ttf` (~25 MB total), selectable in settings,
+      applied app-wide via `MetrolistTypography`. Custom font import also still works.
+- [ ] Widget: upstream WidgetKit widget exists; not verified on device.
+
+## Unverified on device
+
+- Whether EQ/upsampling apply on the iOS HLS fallback path.
+- Whether the hardware route honours `setPreferredSampleRate(192000)`; iOS may cap
+  or resample. Bit-perfect effective scope is therefore unproven.
+- Study mode idle-timer behaviour, widget refresh, font rendering on the user's iPad.
+- GitHub Actions `macos-26` runner Xcode version vs upstream requirement (Xcode 27.1+).
+
+## IPA build (GitHub Actions)
+
+Workflow: `.github/workflows/hibiki-ios.yml` (manual dispatch, public `macos-26`
+runner, Java 25, links shared framework, runs `scripts/build_ios.sh --ipa`,
+uploads `dist/Metrolist.ipa` as artifact `Hibiki-ipa`).
+
+User steps:
+1. Create a GitHub account if needed; create a new repository (private is fine,
+   but Actions minutes on macOS are limited on free private repos; public is free).
+2. Push this `feat/hibiki` branch to that repository.
+3. Open the repo's Actions tab, enable workflows if prompted.
+4. Run "Hibiki iOS IPA" via "Run workflow".
+5. When it finishes, download the `Hibiki-ipa` artifact and unzip `Metrolist.ipa`.
+6. Install/overwrite with PlayLoader (same Apple ID) so data and the 7-day
+   signature refresh together.
+
+## Update 2026-12-19: compile attempt + batch 2 implemented (unverified compile)
+
+- TCP now passes for approved hosts; Gradle daemon needs `-Djava.net.preferIPv4Stack=true`
+  in this VM (localhost daemon connect fails otherwise).
+- `:shared:compileKotlinDesktop` ran 17m and failed only on dependency download:
+  jitpack.io connection approval timed out, so `innertubex` POM could not be fetched.
+  No Kotlin compile errors were reported before that; compile is still NOT verified.
+  Next: user approves jitpack.io:443 (Always allow), rerun compile + tests.
+- Batch 2 implemented (DB/library + iOS sides in parallel, ktlint clean, not compiled):
+  new `local_audio` table (DB 72->73 + migration + schema 73.json), LocalAudioDao/Entity,
+  MobileLibrary local-songs section + import buttons, title/artist/artwork editing exposure,
+  .lrc import via saveCustomLyrics + provider-lookup short-circuit for local songs,
+  IosNativeFiles pickDocuments (multi-file + folder, security-scoped),
+  IosLocalAudioLibrary (Application Support/hibiki/local-audio, .part+SHA-256+rename,
+  relative paths, playbackResource with requireBoundedRange=false),
+  IosLocalAudioMetadata (AVURLAsset commonMetadata), local_ branch at head of
+  resolveAudioResource, quarantine limited to cached-audio profile.
+  CachedAudioEntity/saveAudio deliberately not reused (user-file deletion risk).
+- The three menu callbacks left unwired in that commit are now wired in
+  `MainViewController`: `onPickLocalArtwork` (photo picker -> normalized JPEG stored by
+  `IosLocalAudioLibrary.storeCustomArtwork` under the managed artwork directory as
+  `<sha256>-custom.jpg`, relative path handed to `setLocalCustomArtwork`),
+  `onPickLyricsFile` (document picker, `.lrc` only, 2 MB cap, text handed to
+  `saveImportedLyricsFile`), and `onRemoveLocalSong` (local-song guard ->
+  `IosLocalAudioLibrary.delete()`, which only deletes managed copies after the DB rows
+  are dropped). ktlint clean; compile still NOT verified (jitpack approval pending).
+- Remaining: compile/test after jitpack approval; fix any type errors (Kotlin/Native
+  generated names for UTType picker / AVMetadata are the likely spots); player button
+  layout Amazon-Music rearrangement still partial; device verification (FLAC, HLS EQ/
+  upsampling, 192kHz route, study mode, widget); then GitHub Actions IPA build.
+
+## Update 2026-12-19: static consistency audit of batches 1-3 (still NOT compiled)
+
+Grep-based audit of every file added/changed in batches 1-3 against the definitions
+they reference (commonMain new files, modified commonMain + tests + strings, iosMain).
+Compile is still NOT verified (jitpack approval pending); ktlint --format clean on the
+changed files and `git diff --check` clean. Fixed mismatches that would have been
+compile/test errors:
+
+- `IosLocalAudioLibrary.playbackResource`: `dao().localAudioBySongId(...)` ->
+  `dao().localAudio(songId)`; `entry.bitrateBps/sampleRateHz/durationMs` ->
+  `entry.bitrate` (Long? -> PlaybackResource Int? conversion kept) /
+  `entry.sampleRate` / `entry.durationSeconds` (already seconds; the ms->s
+  division was dropped, not just renamed).
+- `IosLocalAudioLibrary` import: `LocalAudioImport(durationMs=, sampleRateHz=,
+  bitrateBps=, artworkPath=)` -> `durationSeconds=` (metadata ms converted with
+  rounding, `(ms + 500) / 1000`), `sampleRate=`, `bitrate=`, `artworkRelativePath=`.
+- `PlayerScreen`: missing `import ...generated.resources.hibiki_hd` for the HD badge
+  (unresolved reference).
+- `WidgetQuickPicks.widgetBuiltinSongs`: exhaustive `when (BuiltinPlaylist)` had no
+  `LOCAL_SONGS` branch; added one returning `localSongs(this).first()`.
+- `StudyModeOverlay`: removed unused `layout.size` import.
+- Test fixtures broken by the batch changes: fake-old-version backup fixtures now
+  `DROP TABLE local_audio` before downgrading `user_version`
+  (`LegacyBackupConversionTest`, `DesktopBackupRestoreManagerTest` v50/v51), and
+  `LegacySettingsMigrationTest` now expects the new `BLURRED_ARTWORK` default after an
+  unreadable stored value is dropped.
+
+Compile-time to verify (no precedent in existing iosMain code; deliberately not
+rewritten on a guess):
+
+- `73.json` identity hash is byte-identical to `72.json`
+  (`7c8b061f27f6a6a4ab5266146240d78c`) despite the added `local_audio` entity; the
+  rest of the schema matches the entity/migration SQL. Regenerate via Room KSP on the
+  first successful compile and commit the corrected hash + setup query; do not
+  hand-edit. Until then the v73 migration-test fixture may fail Room's identity check.
+- `MusicPlayer`: `AVAudioSession.setPreferredSampleRate(Double, error = null)`
+  (only the `setCategory(..., error = null)` pattern has precedent).
+- `IosLocalAudioMetadata`: whole AVMetadata surface has no iosMain precedent:
+  `AVMetadataItem`, `asset.commonMetadata`/`asset.metadata`, `item.commonKey` /
+  `stringValue` / `dataValue`, `track.formatDescriptions` element cast to
+  `CPointer<*>`, `CMAudioFormatDescriptionGetStreamBasicDescription(...).pointed`,
+  `track.estimatedDataRate` (assumed Float), `asset.loadValuesAsynchronouslyForKeys`
+  trailing lambda, `asset.duration` as `CMTimeGetSeconds` argument.
+- `IosNativeFiles`: `NSFileTypeDirectory` (sibling `NSFileTypeRegular` has precedent),
+  `UTType.typeWithFilenameExtension` / `typeWithIdentifier` (assumed `UTType?`;
+  `typeWithMIMEType` has precedent), `UIDocumentPickerViewController(
+  forOpeningContentTypes =, asCopy =)`, `picker.allowsMultipleSelection`.
+- `IosLocalAudioLibrary`: okio `HashingSink.sha256(...)` / `hashing.hash.hex()` has no
+  precedent in the repo.
+- Cosmetic only: files land in `Application Support/hibiki/hibiki/local-audio/`
+  (root already appends `/hibiki`, relative paths also start with `hibiki/`). All
+  consumers join root+relative consistently, so it works; left as is.
+
+## Update 2026-12-19 (morning): compile rerun after jitpack approval
+
+- `:shared:compileKotlinDesktop` rerun with local Gradle 9.9.3 `--no-daemon`
+  `-Djava.net.preferIPv4Stack=true` (wrapper distribution download times out in
+  this VM; use `~/workspace/tools/gradle-9.9.3/bin/gradle` directly).
+  Dependencies now download (jitpack approval worked). Build ran 15m and failed
+  with a single error: unresolved import `com.metrolist.music.listentogether.proto`
+  in `MessageCodec.kt:8`. Cause: git submodules were never initialized in this
+  clone (`metroproto` empty), so protobuf generation produced nothing. This is
+  not a Hibiki code error; no Hibiki compile errors were reported, but compile
+  is still NOT verified past that point.
+- `metroproto` submodule was then initialized locally, but its content tripped
+  an execution-risk check in this environment, so rerunning the build (which
+  processes that content) is paused pending explicit user approval to process
+  the metroproto submodule. Same approval covers regenerating Room schema
+  73.json identityHash via KSP (still identical to 72, not shippable as-is).
+- Workflow fix: `.github/workflows/hibiki-ios.yml` checkout now uses
+  `submodules: recursive` (without it CI hits the same unresolved-import
+  failure) and `runs-on: xcode-27` (upstream needs Xcode 27.1+; `macos-26`
+  was not verified to provide it). Runner Xcode point version still unverified
+  until first CI run.
+- Unwired callbacks: none remaining per audit update above (artwork/.lrc/delete
+  wired in 88495d2). Device-unverified items unchanged: FLAC, HLS EQ/upsampling,
+  192kHz route, study mode, widget.
+
+## Update 2026-12-19 (late morning): compile + tests pass, push prep
+
+User explicitly approved processing the metroproto submodule and pushing via
+GitHub integration.
+
+- `:shared:compileKotlinDesktop` BUILD SUCCESSFUL (16m59s) with
+  `GRADLE_OPTS="-Djava.net.preferIPv4Stack=true"` plus the same `-D` flag on the
+  command line (daemon connect needs it in this VM). Only pre-existing warnings.
+  commonMain + desktopMain type-check; this is the first verified compile.
+- Room schema 73.json regenerated via KSP (delete the hand-written file, rerun
+  `:shared:kspKotlinDesktop`): identityHash is now
+  `4643f32daf2b43091e56d5708f51f740` (was identical to 72). Only the hash and the
+  setup query changed; entity SQL already matched.
+- `:shared:desktopTest` (excluding `testServerWithoutReflection`): 661 tests,
+  2 failed, 3 skipped. Both failures are `DesktopSettingsCorruptionTest`
+  unreadable-file cases that cannot fail as intended when running as root
+  (uid 0 ignores file permissions); no Hibiki diff touches that code.
+  `testServerWithoutReflection`: 91 tests, 9 failed, all local-socket /
+  device-discovery tests blocked by this VM's network sandbox
+  (`UnsupportedAddressTypeException`), unrelated to Hibiki. Test workers need
+  `java.net.preferIPv4Stack=true` system property (init script) or the Gradle
+  test-executor handshake times out.
+- `:shared:compileKotlinIosArm64` is SKIPPED on Linux (Kotlin/Native iOS target
+  needs macOS). iosMain type-checking (AVMetadata / UTType picker / HashingSink /
+  setPreferredSampleRate surfaces listed in the audit update) is therefore still
+  unverified until the GitHub Actions macOS build. Device-unverified items
+  unchanged: FLAC, HLS EQ/upsampling, 192kHz route, study mode, widget.
+
+### GitHub push preparation (actual push after GitHub integration is connected)
+
+- Branch `feat/hibiki`, 7 commits on top of upstream `d79185f`
+  (b3dc10a, 8d336fc, 26e5311, 71e9a99, 88495d2, 38ab375, 06781f9) plus this
+  schema/progress commit. Diff vs base: 52 files, +5030/-109.
+- Whole repo: 2733 tracked files, `.git` 36 MB. Largest added files are the
+  bundled fonts (Shippori Mincho 8.3 MB, Kaisei Decol 4.3 MB, Rampart One
+  3.6 MB, M PLUS Rounded 3.3 MB, Yusei Magic 3.0 MB, DotGothic16 2.0 MB;
+  ~25 MB total). All well under GitHub's 100 MB per-file limit; no Git LFS needed.
+- `.gitignore` already covers build outputs (`.gradle/`, `build/`, `.kotlin/`,
+  `local.properties`, keystores). Working tree is clean apart from the schema
+  regeneration; nothing extra to exclude. `PROGRESS.md` is tracked on purpose.
+- Submodules: `metroproto` (MetrolistGroup/metroproto, initialized locally at
+  c65557e) and `opusDecoder/src/main/jni/libopus` (xiph/opus, not initialized
+  locally). Push carries only the gitlink references + `.gitmodules`; CI
+  checkout uses `submodules: recursive`, so both are fetched on the runner.
+  Do not push to the current `origin` (MetrolistGroup/Metrolist upstream);
+  add the user's repository as a new remote and push `feat/hibiki` there.
+  Public repo recommended so macOS Actions minutes are free.
+- After push: Actions tab -> "Hibiki iOS IPA" -> Run workflow on `feat/hibiki`
+  -> download `Hibiki-ipa` artifact -> unzip `Metrolist.ipa` -> PlayLoader
+  overwrite install with the same Apple ID.
+
+## Update 2026-12-19: fork + text-only push adaptation
+
+GitHub integration push_files is limited to 2000 files / 16 MiB / UTF-8 text,
+so the whole repo (2733 files, ~25 MB font binaries) cannot be pushed that
+way. New plan: fork MetrolistGroup/Metrolist into the user's account and push
+only the Hibiki text diff onto the fork; binaries are produced in CI.
+
+- Diff vs base d79185f is now 61 entries: 53 text files (~2.0 MB, all UTF-8
+  verified), 8 binaries (7 bundled fonts + AppIcon.png), 1 rename source to
+  delete (`shared/src/jvmSharedMain/.../SongMetadataActions.kt`, moved to
+  commonMain; leaving it would duplicate the class). Full list with sizes:
+  `HIBIKI_PUSH_MANIFEST.md` (itself also a text file to push).
+- `scripts/hibiki_fetch_assets.py` (new, text): downloads the 7 fonts from
+  google/fonts (sizes match the locally committed files byte-for-byte in
+  length; M PLUS Rounded has no OFL.txt in google/fonts, so its license comes
+  from coz-m/MPLUS_FONTS), places OFL.txt files under
+  `composeResources/files/licenses/hibiki-*/` (also committed as text), and
+  generates AppIcon.png (Audiowide "hibiki" white text, vertical purple
+  gradient 120,80,220 -> 60,40,150, 1024x1024) with Pillow.
+- Workflow `.github/workflows/hibiki-ios.yml` now runs pip install pillow +
+  the fetch script before the Gradle build.
+- Verified locally: script ran end to end; downloaded fonts are identical to
+  the committed ones (no git diff), regenerated icon is 1024x1024 with the
+  same gradient endpoints (12458 bytes vs previous 12627).
+- Parent still to do: fork upstream, push the manifest text files, delete the
+  rename source, run the workflow. Note the fork's default branch will be
+  upstream main (not d79185f); push the diff onto a branch based on the fork
+  as-is only if upstream main has not drifted in the touched files, otherwise
+  base the branch on d79185f.

@@ -936,6 +936,13 @@ class MusicPlayer internal constructor(
                 if (session.category != AVAudioSessionCategoryPlayback) {
                     session.setCategory(AVAudioSessionCategoryPlayback, error = null)
                 }
+                // Hibiki upsampling: request the configured output sample rate from iOS.
+                // Bit-perfect mode leaves the session rate untouched. Whether the
+                // hardware route honours the request is device-dependent (unverified).
+                val upsamplingKhz = Settings.shared.hibikiUpsamplingRateKhz
+                if (!Settings.shared.hibikiBitPerfect && upsamplingKhz > 0) {
+                    session.setPreferredSampleRate(upsamplingKhz * 1000.0, error = null)
+                }
                 if (activate) {
                     audioSessionInterrupted = false
                     activateAudioSession()

@@ -8,7 +8,7 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <!-- Bottom navigation -->
     <!-- Translators: Label for app name in the multiple app screens. -->
-    <string name="app_name" translatable="false">Metrolist</string>
+    <string name="app_name" translatable="false">Hibiki</string>
     <string name="app_name_debug" translatable="false">Metrolist Debug</string>
     <string name="account_menu_license" translatable="false">GPL-3.0 MetrolistGroup</string>
     <!-- Translators: Apple mobile platform name displayed in application information. -->
@@ -1484,6 +1484,12 @@
     <!-- Translators: Error message about playlist load; retained for translation compatibility but not currently referenced by app code. %1$s is the error details. -->
     <!-- Translators: Imperative action label for playlist in the playlist import. -->
     <string name="import_playlist">Import playlist</string>
+    <!-- Translators: Status shown while importing local audio files chosen by the user. -->
+    <string name="local_audio_importing">Importing local files…</string>
+    <!-- Translators: Result of importing local audio files. %1$d is the number of newly imported tracks, %2$d is the number of duplicates skipped, and %3$d is the number of files that failed. -->
+    <string name="local_audio_import_result">Imported %1$d, skipped %2$d duplicates, %3$d failed</string>
+    <!-- Translators: Shown when a picked folder held more local audio files than the import limit, so some were not imported. -->
+    <string name="local_audio_import_truncated">Some files were skipped because the folder is too large</string>
     <!-- Translators: Label for playlist URL; retained for translation compatibility but not currently referenced by app code. -->
     <string name="playlist_url">Playlist URL or ID</string>
     <!-- Translators: Label for playlist name in the multiple app screens. -->
@@ -1735,7 +1741,7 @@
     <!-- Translators: Imperative action label for block AI slop artists in the settings. -->
     <string name="block_ai_slop_artists">Hide AI-generated music</string>
     <!-- Translators: Supporting text beneath the block AI slop artists option in the settings. -->
-    <string name="block_ai_slop_artists_desc">Check visible songs with YouTube Music. Songs labeled as AI-generated are hidden from Home, radio and suggestions, and show an AI badge in your playlists, library and search. Also hide artists on Override92/AiSList. The CC BY-NC 4.0 list updates daily and works offline.</string>
+    <string name="block_ai_slop_artists_desc">Check visible songs with YouTube Music and hide those labeled as AI-generated. Also hide artists on Override92/AiSList. The CC BY-NC 4.0 list updates daily and works offline.</string>
 
     <!-- Settings: Listen Together -->
     <!-- Translators: Imperative action label for create room; retained for translation compatibility but not currently referenced by app code. -->
@@ -1795,7 +1801,6 @@
     <string name="listen_together_host">Host</string>
     <!-- Verb for the tab that starts a room. listen_together_host names the host role. -->
     <string name="listen_together_host_action">Host</string>
-    <string name="listen_together_transfer_host">Transfer host</string>
 
     <!-- Settings: Player Style -->
     <!-- Translators: Option or section label for player type in the settings. -->
@@ -2472,6 +2477,24 @@
     <string name="library_top_songs">Your top songs</string>
     <!-- Translators: Confirmation message about uploaded songs in the Library. -->
     <string name="library_uploaded_songs">Your uploaded songs</string>
+    <!-- Translators: Label for the Library section with audio files the user imported. -->
+    <string name="local_songs">Local songs</string>
+    <!-- Translators: Subtitle for the Library section with audio files the user imported. -->
+    <string name="library_local_songs">Songs imported from your files</string>
+    <!-- Translators: Button to import audio files chosen by the user into the Library. -->
+    <string name="import_local_files">Import files</string>
+    <!-- Translators: Button to import a folder of audio files chosen by the user into the Library. -->
+    <string name="import_local_folder">Import folder</string>
+    <!-- Translators: Shown in the local songs section before any audio file has been imported. -->
+    <string name="local_songs_empty">No local songs yet. Import audio files to listen to them here.</string>
+    <!-- Translators: Menu action to pick a different cover image for a song. -->
+    <string name="change_song_artwork">Change artwork</string>
+    <!-- Translators: Menu action to import a lyrics file in LRC format for a song. -->
+    <string name="import_lyrics_file">Import lyrics file (.lrc)</string>
+    <!-- Translators: Menu action to remove an imported audio file from the Library. -->
+    <string name="remove_local_song">Remove local file</string>
+    <!-- Translators: Confirmation message before removing an imported audio file. The original file the user picked is not deleted. -->
+    <string name="remove_local_song_message">Remove this song and its imported copy? Your original file will not be deleted.</string>
     <!-- Translators: Label for linear; retained for translation compatibility but not currently referenced by app code. -->
     <!-- Translators: Label for linear wavy; retained for translation compatibility but not currently referenced by app code. -->
     <!-- Translators: Imperative action label for add custom server in the Listen Together. -->
@@ -5413,10 +5436,6 @@
     </plurals>
     <string name="settings_storage_summary">%1$s used • %2$s free</string>
     <string name="new_badge">New</string>
-    <!-- Translators: Short badge on songs YouTube Music labels as AI-generated. Keep it to two or three characters. -->
-    <string name="ai_badge">AI</string>
-    <!-- Translators: Screen reader description of the AI badge on a song row. -->
-    <string name="ai_badge_description">Labeled as AI-generated by YouTube Music</string>
     <string name="live">LIVE</string>
     <string name="playback_event_log_raw_description">Always-on playback diagnostics. Copy or export this raw log when playback breaks.</string>
     <string name="playback_event_log_raw_empty">No playback events recorded yet. Play a track to capture diagnostics.</string>
@@ -5702,7 +5721,7 @@
     <string name="keep_paused_on_song_change">Keep paused when changing songs</string>
     <string name="keep_paused_on_song_change_description">Stay paused when skipping or selecting another song on this device</string>
     <string name="play_alongside_other_apps">Play alongside other apps</string>
-    <string name="play_alongside_other_apps_description">Keep music playing when other apps play audio or use the microphone. Metrolist won't request audio focus except in cars, which need it to play sound.</string>
+    <string name="play_alongside_other_apps_description">Keep music playing when other apps play audio or use the microphone. Metrolist won't request audio focus.</string>
     <string name="crash_action_download" translatable="false">Download</string>
     <string name="crash_back" translatable="false">Back</string>
     <string name="crash_cancel" translatable="false">Cancel</string>
@@ -6039,4 +6058,20 @@
     <string name="remote_api_revoke">Revoke</string>
     <!-- Translators: %1$s is the name of a client. -->
     <string name="remote_api_revoke_message">%1$s is disconnected and can no longer connect. This cannot be undone.</string>
+    <string name="hibiki_study_mode">Study mode</string>
+    <string name="hibiki_study_mode_description">Keep the screen on with a large clock and artwork. Tap the dim button to hide the screen contents.</string>
+    <string name="hibiki_study_dim">Dim screen</string>
+    <string name="hibiki_study_show">Show screen</string>
+    <string name="hibiki_upsampling">Upsampling</string>
+    <string name="hibiki_upsampling_description">Resample local playback output. Streaming paths that fall back to system playback may bypass this.</string>
+    <string name="hibiki_upsampling_off">Off</string>
+    <string name="hibiki_bit_perfect">Bit-perfect mode</string>
+    <string name="hibiki_bit_perfect_description">Disable EQ and upsampling so audio is passed through unchanged where iOS allows.</string>
+    <string name="hibiki_ranking_japan">Japan</string>
+    <string name="hibiki_ranking_global">Global</string>
+    <string name="hibiki_ranking_rising">Rising</string>
+    <string name="hibiki_hd">HD</string>
+    <string name="hibiki_font_system">Standard</string>
+    <string name="hibiki_font_rounded">Rounded (M PLUS Rounded 1c)</string>
+    <string name="hibiki_font_mincho">Mincho (Shippori Mincho)</string>
 </resources>

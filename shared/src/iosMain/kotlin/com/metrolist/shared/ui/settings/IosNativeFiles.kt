@@ -33,6 +33,9 @@ import platform.Foundation.NSError
 import platform.Foundation.NSFileHandle
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSFileSize
+import platform.Foundation.NSFileType
+import platform.Foundation.NSFileTypeDirectory
+import platform.Foundation.NSFileTypeRegular
 import platform.Foundation.NSTemporaryDirectory
 import platform.Foundation.NSURL
 import platform.Foundation.NSUUID
@@ -48,13 +51,31 @@ import platform.UIKit.UIDocumentPickerMode.UIDocumentPickerModeImport
 import platform.UIKit.UIDocumentPickerViewController
 import platform.UIKit.UIViewController
 import platform.UIKit.popoverPresentationController
+import platform.UniformTypeIdentifiers.UTType
 import platform.darwin.NSObject
 import kotlin.coroutines.resume
+
+/** Audio file extensions accepted by the local-file import (lowercase, no dot). */
+internal val IOS_LOCAL_AUDIO_EXTENSIONS = setOf("mp3", "m4a", "wav", "aiff", "aif", "flac")
+
+internal const val IOS_LOCAL_LYRICS_EXTENSION = "lrc"
+
+/**
+ * Result of recursively enumerating a user-picked folder. Paths are absolute file-system paths
+ * inside the picked folder; they are only readable while the caller holds security-scoped
+ * access to the folder URL.
+ */
+internal data class IosAudioFolderContents(
+    val audioPaths: List<String>,
+    val lyricsPaths: List<String>,
+    val truncated: Boolean,
+)
 
 @OptIn(ExperimentalForeignApi::class)
 internal object IosNativeFiles {
     private var documentPickerDelegate: DocumentPickerDelegate? = null
     private var documentPicker: UIDocumentPickerViewController? = null
+    private var pendingPickResult: ((List<NSURL>?) -> Unit)? = null
 
     fun pickFont(
         presenter: UIViewController,
@@ -68,22 +89,183 @@ internal object IosNativeFiles {
         documentTypes: List<String>,
         onPicked: (NSURL?) -> Unit,
     ) {
+        // Legacy single-file Import mode, kept for existing callers (backup, playlist, font).
+        if (!beginPick { urls -> onPicked(urls?.firstOrNull()) }) {
+            onPicked(null)
+            return
+        }
         val picker = UIDocumentPickerViewController(documentTypes = documentTypes, inMode = UIDocumentPickerModeImport)
-        documentPicker = picker
-        documentPickerDelegate =
-            DocumentPickerDelegate { url ->
-                documentPickerDelegate = null
-                documentPicker = null
-                onPicked(url)
+        presentPicker(presenter, picker)
+    }
+
+    /**
+     * Opens the system document picker for [contentTypes]. With [asCopy] the system hands over
+     * copies inside the app sandbox; without it the URLs stay security-scoped and the caller
+     * must hold access until it has finished reading. [onResult] receives null on cancellation
+     * (including when another picker is already on screen) and is invoked exactly once.
+     */
+    fun pickDocuments(
+        presenter: UIViewController,
+        contentTypes: List<UTType>,
+        asCopy: Boolean,
+        allowsMultipleSelection: Boolean,
+        onResult: (List<NSURL>?) -> Unit,
+    ) {
+        if (contentTypes.isEmpty() || !beginPick(onResult)) {
+            onResult(null)
+            return
+        }
+        val picker = UIDocumentPickerViewController(forOpeningContentTypes = contentTypes, asCopy = asCopy)
+        picker.allowsMultipleSelection = allowsMultipleSelection
+        presentPicker(presenter, picker)
+    }
+
+    /** Picks one or more local audio files; the system copies them into the sandbox. */
+    fun pickAudioFiles(
+        presenter: UIViewController,
+        onResult: (List<NSURL>?) -> Unit,
+    ) {
+        val contentTypes =
+            IOS_LOCAL_AUDIO_EXTENSIONS.mapNotNull { extension ->
+                UTType.typeWithFilenameExtension(extension)
             }
-        picker.delegate = documentPickerDelegate
-        presenter.presentViewController(picker, animated = true, completion = null)
+        pickDocuments(
+            presenter = presenter,
+            contentTypes = contentTypes,
+            asCopy = true,
+            allowsMultipleSelection = true,
+            onResult = onResult,
+        )
+    }
+
+    /**
+     * Picks a single folder in place (no copy). The returned URL is security-scoped: the caller
+     * must call startAccessingSecurityScopedResource() and keep access until the import has
+     * finished, then stop. The user's folder is only ever read, never modified.
+     */
+    fun pickAudioFolder(
+        presenter: UIViewController,
+        onResult: (NSURL?) -> Unit,
+    ) {
+        val folderType = UTType.typeWithIdentifier("public.folder")
+        if (folderType == null) {
+            onResult(null)
+            return
+        }
+        pickDocuments(
+            presenter = presenter,
+            contentTypes = listOf(folderType),
+            asCopy = false,
+            allowsMultipleSelection = false,
+        ) { urls -> onResult(urls?.firstOrNull()) }
+    }
+
+    /**
+     * Recursively lists importable audio files and .lrc lyrics under [folderPath]. Hidden
+     * entries and symbolic links are skipped, so enumeration can never escape the picked
+     * folder. Stops at the count/depth/size limits and reports [IosAudioFolderContents.truncated].
+     * The caller must hold security-scoped access to the folder while calling this and while
+     * reading the returned paths.
+     */
+    fun enumerateAudioFolder(folderPath: String): IosAudioFolderContents {
+        val audioPaths = mutableListOf<String>()
+        val lyricsPaths = mutableListOf<String>()
+        var truncated = false
+        var scannedEntries = 0
+        var totalAudioBytes = 0L
+        // Explicit stack instead of recursion so depth is bounded by the limit below.
+        val pending = ArrayDeque<Pair<String, Int>>()
+        pending.addLast(folderPath to 0)
+        while (pending.isNotEmpty()) {
+            val (directory, depth) = pending.removeLast()
+            val names =
+                NSFileManager.defaultManager
+                    .contentsOfDirectoryAtPath(directory, error = null)
+                    ?.filterIsInstance<String>()
+                    .orEmpty()
+                    .sorted()
+            for (name in names) {
+                if (name.startsWith(".")) continue
+                if (++scannedEntries > MAX_FOLDER_SCANNED_ENTRIES) {
+                    truncated = true
+                    break
+                }
+                val path = "$directory/$name"
+                val attributes = NSFileManager.defaultManager.attributesOfItemAtPath(path, error = null) ?: continue
+                when (attributes[NSFileType]) {
+                    NSFileTypeDirectory -> {
+                        if (depth >= MAX_FOLDER_DEPTH) {
+                            truncated = true
+                        } else {
+                            pending.addLast(path to depth + 1)
+                        }
+                    }
+
+                    NSFileTypeRegular -> {
+                        val extension = name.substringAfterLast('.', "").lowercase()
+                        when {
+                            extension in IOS_LOCAL_AUDIO_EXTENSIONS -> {
+                                val size = attributes[NSFileSize]?.toString()?.toLongOrNull() ?: 0L
+                                if (audioPaths.size >= MAX_FOLDER_AUDIO_FILES ||
+                                    totalAudioBytes + size > MAX_FOLDER_TOTAL_BYTES
+                                ) {
+                                    truncated = true
+                                } else {
+                                    audioPaths += path
+                                    totalAudioBytes += size
+                                }
+                            }
+
+                            extension == IOS_LOCAL_LYRICS_EXTENSION -> {
+                                if (lyricsPaths.size < MAX_FOLDER_AUDIO_FILES) lyricsPaths += path
+                            }
+                        }
+                    }
+
+                    // Symbolic links and anything else are never followed.
+                    else -> {
+                        Unit
+                    }
+                }
+            }
+            if (truncated && audioPaths.size >= MAX_FOLDER_AUDIO_FILES) break
+        }
+        return IosAudioFolderContents(
+            audioPaths = audioPaths.sorted(),
+            lyricsPaths = lyricsPaths.sorted(),
+            truncated = truncated,
+        )
     }
 
     fun cancelDocumentPicker() {
         documentPicker?.dismissViewControllerAnimated(true, completion = null)
+        finishPick(null)
+    }
+
+    private fun beginPick(onResult: (List<NSURL>?) -> Unit): Boolean {
+        // Re-entry guard: never stack a second picker over one that is already presented.
+        if (documentPicker != null || pendingPickResult != null) return false
+        pendingPickResult = onResult
+        return true
+    }
+
+    private fun presentPicker(
+        presenter: UIViewController,
+        picker: UIDocumentPickerViewController,
+    ) {
+        documentPicker = picker
+        documentPickerDelegate = DocumentPickerDelegate { urls -> finishPick(urls) }
+        picker.delegate = documentPickerDelegate
+        val topmost = generateSequence(presenter) { it.presentedViewController }.last()
+        topmost.presentViewController(picker, animated = true, completion = null)
+    }
+
+    private fun finishPick(urls: List<NSURL>?) {
+        val onResult = pendingPickResult ?: return
+        pendingPickResult = null
         documentPickerDelegate = null
         documentPicker = null
+        onResult(urls)
     }
 
     @OptIn(BetaInteropApi::class, ExperimentalForeignApi::class)
@@ -275,7 +457,7 @@ internal object IosNativeFiles {
 
     @OptIn(ExperimentalForeignApi::class)
     private class DocumentPickerDelegate(
-        private val onPicked: (NSURL?) -> Unit,
+        private val onPicked: (List<NSURL>?) -> Unit,
     ) : NSObject(),
         UIDocumentPickerDelegateProtocol {
         @ObjCSignatureOverride
@@ -283,11 +465,16 @@ internal object IosNativeFiles {
             controller: UIDocumentPickerViewController,
             didPickDocumentsAtURLs: List<*>,
         ) {
-            onPicked(didPickDocumentsAtURLs.firstOrNull() as? NSURL)
+            onPicked(didPickDocumentsAtURLs.filterIsInstance<NSURL>())
         }
 
         override fun documentPickerWasCancelled(controller: UIDocumentPickerViewController) {
             onPicked(null)
         }
     }
+
+    private const val MAX_FOLDER_AUDIO_FILES = 2_000
+    private const val MAX_FOLDER_SCANNED_ENTRIES = 20_000
+    private const val MAX_FOLDER_DEPTH = 16
+    private const val MAX_FOLDER_TOTAL_BYTES = 64L * 1024L * 1024L * 1024L
 }
