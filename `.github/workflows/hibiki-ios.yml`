@@ -1,0 +1,43 @@
+name: Hibiki iOS IPA
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-ipa:
+    name: Build Hibiki IPA
+    runs-on: xcode-27
+    timeout-minutes: 120
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Set up Java 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Fetch Hibiki fonts and generate app icon
+        run: |
+          python3 -m pip install --quiet pillow
+          python3 scripts/hibiki_fetch_assets.py
+
+      - name: Link shared framework (release, device)
+        run: ./gradlew :shared:linkReleaseFrameworkIosArm64 --stacktrace
+
+      - name: Build IPA
+        run: ./scripts/build_ios.sh --ipa
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Hibiki-ipa
+          path: dist/Metrolist.ipa
+          if-no-files-found: error
