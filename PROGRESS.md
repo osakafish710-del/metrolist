@@ -368,3 +368,19 @@ platform.AVFAudio.sampleRate imports).
   with explicit try/finally close.
 
 Push these 3 files + PROGRESS.md to fork main, then re-run workflow.
+
+## Update 2026-12-19: CI #5 timeout, add --ipa-debug
+
+Run #5 (50458212444) hit the 120-minute workflow timeout in
+:linkReleaseFrameworkIosArm64; the heap raise avoided the #4 OOM but the
+release link did not finish. To get a first on-device build, added
+`--ipa-debug` to scripts/build_ios.sh (mode=ipa, configuration=Debug, same
+archive/sign/package path, ENABLE_DEBUG_DYLIB=NO already set) and a matching
+case in scripts/test_build_ios.py. Verified with bash -n, git diff --check,
+and a fake xcodebuild capturing archive arguments (-configuration Debug,
+ARCHS=arm64). scripts/test_build_ios.py still fails before that case on the
+pre-existing gradle.properties heap assertion (-Xmx4g expected, -Xmx6g after
+the #4 fix). Next: push scripts/build_ios.sh + scripts/test_build_ios.py +
+PROGRESS.md to fork main, then the user edits the workflow's two lines
+(linkReleaseFrameworkIosArm64 -> linkDebugFrameworkIosArm64,
+build_ios.sh --ipa -> --ipa-debug) and re-runs it.

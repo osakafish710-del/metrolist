@@ -146,6 +146,7 @@ def main():
             assert info["CFBundleVersion"] == "14.0.0"
             for option, configuration, command in (
                 ("--ipa", "Release", "archive"),
+                ("--ipa-debug", "Debug", "archive"),
                 ("--release", "Release", "archive"),
                 ("--sim", "Debug", "build"),
                 ("--device", "Debug", "build"),
@@ -157,7 +158,7 @@ def main():
                 assert args[args.index("-configuration") + 1] == configuration, (option, args)
                 assert "MARKETING_VERSION=14.0.0" in args, (option, args)
                 assert "CURRENT_PROJECT_VERSION=14.0.0" in args, (option, args)
-                if option in ("--ipa", "--release"):
+                if option in ("--ipa", "--ipa-debug", "--release"):
                     assert "ARCHS=arm64" in args, (option, args)
                     assert "COMPILER_INDEX_STORE_ENABLE=NO" in args, (option, args)
         (root / "gradle.properties").write_text("appVersion=15.0.0\n")

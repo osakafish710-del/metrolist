@@ -22,6 +22,11 @@ while [[ $# -gt 0 ]]; do
       configuration="Release"
       shift
       ;;
+    --ipa-debug)
+      mode="ipa"
+      configuration="Debug"
+      shift
+      ;;
     --device)
       mode="device"
       configuration="Debug"
@@ -44,7 +49,7 @@ while [[ $# -gt 0 ]]; do
       ;;
     *)
       echo "Unknown option: $1"
-      echo "Usage: $0 [--sim|--ipa|--device] [--run] [--clean]"
+      echo "Usage: $0 [--sim|--ipa|--ipa-debug|--device] [--run] [--clean]"
       exit 1
       ;;
   esac
