@@ -145,7 +145,7 @@ def main():
             assert info["CFBundleShortVersionString"] == "14.0.0"
             assert info["CFBundleVersion"] == "14.0.0"
             for option, configuration, command in (
-                ("--ipa", "Release", "archive"),
+                ("--ipa", "Debug", "archive"),
                 ("--ipa-debug", "Debug", "archive"),
                 ("--release", "Release", "archive"),
                 ("--sim", "Debug", "build"),

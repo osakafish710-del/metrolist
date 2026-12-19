@@ -17,7 +17,15 @@ run_after_build=false
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --ipa|--release)
+    --ipa)
+      # Hibiki CI workaround (temporary): archive Debug so the Xcode build
+      # phase links the debug framework; the release Kotlin/Native link
+      # times out on the CI runner. Use --release for a Release archive.
+      mode="ipa"
+      configuration="Debug"
+      shift
+      ;;
+    --release)
       mode="ipa"
       configuration="Release"
       shift

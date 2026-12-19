@@ -384,3 +384,30 @@ the #4 fix). Next: push scripts/build_ios.sh + scripts/test_build_ios.py +
 PROGRESS.md to fork main, then the user edits the workflow's two lines
 (linkReleaseFrameworkIosArm64 -> linkDebugFrameworkIosArm64,
 build_ios.sh --ipa -> --ipa-debug) and re-runs it.
+
+## Update 2026-12-19: avoid manual workflow edit for debug CI build
+
+The user struggled to edit the workflow file in the GitHub web UI on their
+phone ("おかしなった"; the file on fork main was verified unchanged via the
+GitHub connector, still linkReleaseFrameworkIosArm64 + build_ios.sh --ipa).
+So the debug switch moved into pushable files instead:
+
+- shared/build.gradle.kts: tasks.configureEach disables
+  linkReleaseFrameworkIosArm64, so the existing workflow step is skipped
+  and passes. Temporary, with a comment explaining removal.
+- scripts/build_ios.sh: --ipa now archives the Debug configuration (the
+  Xcode build phase links the debug framework via
+  embedAndSignAppleFrameworkForXcode); --release still archives Release.
+  scripts/test_build_ios.py expectation updated (--ipa -> Debug).
+- Verified: bash -n, git diff --check, fake xcodebuild capture shows
+  `archive ... -configuration Debug`. Gradle configuration could not be
+  verified in the private session (daemon localhost connection blocked);
+  the configureEach block is standard Kotlin DSL but unproven until CI.
+  scripts/test_build_ios.py still fails earlier on the pre-existing
+  gradle.properties heap assertion.
+
+Next: push shared/build.gradle.kts + scripts/build_ios.sh +
+scripts/test_build_ios.py + PROGRESS.md to fork main, then the user only
+presses Run workflow (no file editing). If the user meanwhile edited the
+workflow to linkDebug/--ipa-debug, this still works: debug link runs,
+--ipa-debug archives Debug, the disabled release task is irrelevant.
