@@ -26,7 +26,6 @@ jobs:
 
       - name: Fetch Hibiki fonts and generate app icon
         run: |
-          python3 -m pip install --quiet pillow
           python3 scripts/hibiki_fetch_assets.py
 
       - name: Link shared framework (release, device)
