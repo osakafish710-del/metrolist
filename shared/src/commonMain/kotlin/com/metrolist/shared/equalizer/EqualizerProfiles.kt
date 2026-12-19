@@ -155,10 +155,12 @@ object EqualizerProfiles {
 
     // The audio thread reads this for every PCM chunk, so skip profile lookup while the equalizer is off.
     val configuration: EqualizerConfiguration
-        get() = if (Settings.shared.equalizerEnabled) selectedConfiguration else disabledConfiguration
+        get() = if (Settings.shared.equalizerEnabled && !Settings.shared.hibikiBitPerfect) selectedConfiguration else disabledConfiguration
 
     val isEnabled: Boolean
-        get() = Settings.shared.equalizerEnabled && (activeProfile != null || selectedConfiguration.preampDb != 0.0)
+        get() =
+            Settings.shared.equalizerEnabled && !Settings.shared.hibikiBitPerfect &&
+                (activeProfile != null || selectedConfiguration.preampDb != 0.0)
 
     fun setEnabled(enabled: Boolean) {
         if (enabled) ensureDefaultProfile()

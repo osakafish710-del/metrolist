@@ -12,6 +12,7 @@ import com.metrolist.shared.db.historySong
 import com.metrolist.shared.db.recentVisibleHistory
 import com.metrolist.shared.db.refreshHistoryPlaylist
 import com.metrolist.shared.db.refreshUploadedSongs
+import com.metrolist.shared.localaudio.localSongs
 import com.metrolist.shared.model.BuiltinPlaylist
 import com.metrolist.shared.model.SongItem
 import com.metrolist.shared.model.toSongItem
@@ -133,6 +134,10 @@ private suspend fun MusicDatabase.widgetBuiltinSongs(
 
         BuiltinPlaylist.CACHED -> {
             cachedSongs()
+        }
+
+        BuiltinPlaylist.LOCAL_SONGS -> {
+            localSongs(this).first()
         }
 
         BuiltinPlaylist.UPLOADED -> {

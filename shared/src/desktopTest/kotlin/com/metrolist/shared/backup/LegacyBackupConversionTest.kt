@@ -213,6 +213,7 @@ class LegacyBackupConversionTest {
                     }
                     JdbcSQLiteDriver().open(legacy.path).use { connection ->
                         if (version < 58) connection.execSQL("DROP TABLE pending_scrobble")
+                        connection.execSQL("DROP TABLE local_audio")
                         connection.execSQL("PRAGMA user_version = $version")
                     }
                     JdbcSQLiteDriver().open(current.path).use { connection ->

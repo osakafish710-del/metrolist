@@ -95,6 +95,7 @@ actual fun IosPlayerVisibilityEffect(
             isPlaying = isPlaying,
             immersivePlayer = settings.immersivePlayer,
             hideStatusBarInLyricsFullscreen = settings.lyricsHideStatusBarInFullscreen,
+            studyMode = settings.hibikiStudyMode,
         )
     IosKeepScreenOnEffect(deviceSettings.keepScreenAwake)
     val application = UIApplication.sharedApplication

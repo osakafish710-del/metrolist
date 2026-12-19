@@ -22,6 +22,7 @@ import com.metrolist.shared.api.lyrics.romanizer.LyricsRomanizer
 import com.metrolist.shared.api.lyrics.romanizer.prepareRomanizationDictionaries
 import com.metrolist.shared.db.daos.DatabaseDao
 import com.metrolist.shared.db.entities.LyricsEntity
+import com.metrolist.shared.localaudio.isLocalSongId
 import com.metrolist.shared.model.LyricsEntry
 import com.metrolist.shared.model.LyricsProvider
 import com.metrolist.shared.model.LyricsProviderResult
@@ -413,6 +414,15 @@ class LyricsRepository(
         onLyricsAvailable: suspend (LyricsWithProviderModel) -> Unit = {},
     ): LyricsWithProviderModel? {
         getUserLyrics(videoId)?.let { return LyricsWithProviderModel(it, USER_LYRICS_PROVIDER, isUserSelected = true) }
+        if (isLocalSongId(videoId)) {
+            // Imported files have no provider identity: only saved lyrics apply.
+            // No provider lookup and no miss caching, so a later .lrc import shows up.
+            // Explicit provider search stays available via getProviderResultsFlow.
+            val cached = databaseDao?.cachedLyrics(videoId)
+            return cached
+                ?.takeIf { it.provider != LyricsEntity.LYRICS_NOT_FOUND && it.lyrics.isNotBlank() }
+                ?.let { LyricsWithProviderModel(it.lyrics, it.provider, isUserSelected = it.isUserSelected || it.isLegacyProtected) }
+        }
         val lookupVideoId = videoId.takeUnless { ignoreVideoIdentity }
         val preferWordSynced = Settings.shared.preferWordSyncedLyrics
         val preferredTiming = if (preferWordSynced) LyricsTimingKind.WORD_SYNCED else LyricsTimingKind.LINE_SYNCED
@@ -1712,6 +1722,16 @@ class LyricsRepository(
         draft: String? = null,
     ) {
         checkNotNull(databaseDao).saveUserLyrics(videoId, lyricsText, draft)
+    }
+
+    /** Saves an imported .lrc file as user lyrics; the existing LRC parser handles the format. */
+    suspend fun saveImportedLyricsFile(
+        videoId: String,
+        lyricsText: String,
+    ) {
+        val text = lyricsText.trimStart('\uFEFF').trim()
+        require(text.isNotEmpty()) { "Lyrics file is empty" }
+        saveCustomLyrics(videoId, text)
     }
 
     suspend fun revertUserLyrics(videoId: String) {

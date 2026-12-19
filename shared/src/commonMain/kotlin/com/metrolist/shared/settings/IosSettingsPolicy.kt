@@ -52,9 +52,10 @@ internal fun mapIosDeviceSettings(
     isPlaying: Boolean,
     immersivePlayer: Boolean,
     hideStatusBarInLyricsFullscreen: Boolean,
+    studyMode: Boolean = false,
 ): IosDeviceSettings =
     IosDeviceSettings(
-        keepScreenAwake = expandedPlayerVisible && keepScreenOnMode.keepsAwake(isPlaying, lyricsVisible),
+        keepScreenAwake = studyMode || (expandedPlayerVisible && keepScreenOnMode.keepsAwake(isPlaying, lyricsVisible)),
         hideStatusBar =
             expandedPlayerVisible &&
                 (immersivePlayer || (hideStatusBarInLyricsFullscreen && lyricsFullscreenVisible)),

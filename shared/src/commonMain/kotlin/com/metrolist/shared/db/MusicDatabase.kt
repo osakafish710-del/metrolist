@@ -25,6 +25,7 @@ import com.metrolist.shared.db.entities.HistoryProvenance
 import com.metrolist.shared.db.entities.HistorySnapshot
 import com.metrolist.shared.db.entities.HistoryStatExclusion
 import com.metrolist.shared.db.entities.ImportTrackMatch
+import com.metrolist.shared.db.entities.LocalAudioEntity
 import com.metrolist.shared.db.entities.LyricsEntity
 import com.metrolist.shared.db.entities.PlayCountEntity
 import com.metrolist.shared.db.entities.PlaylistEntity
@@ -43,7 +44,34 @@ import com.metrolist.shared.db.entities.SortedSongArtistMap
 import com.metrolist.shared.db.entities.SpeedDialItem
 import com.metrolist.shared.scrobble.PendingScrobble
 
-const val DATABASE_VERSION = 72
+const val DATABASE_VERSION = 73
+
+// Imported user files live in their own table so cache/download reconcile and
+// quarantine can never delete them. Additive only: no existing row is touched.
+internal val MIGRATION_72_73_SQL =
+    listOf(
+        """
+        CREATE TABLE IF NOT EXISTS `local_audio` (
+            `songId` TEXT NOT NULL,
+            `relativePath` TEXT NOT NULL,
+            `originalFileName` TEXT,
+            `mimeType` TEXT,
+            `fileSize` INTEGER NOT NULL,
+            `durationSeconds` INTEGER,
+            `sampleRate` INTEGER,
+            `bitDepth` INTEGER,
+            `bitrate` INTEGER,
+            `channels` INTEGER,
+            `codec` TEXT,
+            `artworkRelativePath` TEXT,
+            `customArtworkRelativePath` TEXT,
+            `importedAt` INTEGER NOT NULL,
+            PRIMARY KEY(`songId`)
+        )
+        """.trimIndent(),
+        "CREATE UNIQUE INDEX IF NOT EXISTS `index_local_audio_relativePath` ON `local_audio` (`relativePath`)",
+        "CREATE INDEX IF NOT EXISTS `index_local_audio_importedAt` ON `local_audio` (`importedAt`)",
+    )
 
 internal val MIGRATION_71_72_SQL =
     listOf("ALTER TABLE event ADD COLUMN playlistId TEXT")
@@ -284,6 +312,7 @@ internal val MIGRATION_53_54_SQL =
         PodcastEntity::class,
         CachedAudioEntity::class,
         PendingScrobble::class,
+        LocalAudioEntity::class,
     ],
     views = [
         SortedSongArtistMap::class,

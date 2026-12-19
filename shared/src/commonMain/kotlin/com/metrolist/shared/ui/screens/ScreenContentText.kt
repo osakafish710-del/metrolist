@@ -40,6 +40,7 @@ import com.metrolist.shared.generated.resources.keep_listening
 import com.metrolist.shared.generated.resources.library_cached_songs
 import com.metrolist.shared.generated.resources.library_empty
 import com.metrolist.shared.generated.resources.library_favorite_songs
+import com.metrolist.shared.generated.resources.library_local_songs
 import com.metrolist.shared.generated.resources.library_offline_songs
 import com.metrolist.shared.generated.resources.library_sort_updated
 import com.metrolist.shared.generated.resources.library_top_songs
@@ -47,6 +48,7 @@ import com.metrolist.shared.generated.resources.library_uploaded_songs
 import com.metrolist.shared.generated.resources.liked
 import com.metrolist.shared.generated.resources.list_view
 import com.metrolist.shared.generated.resources.loading
+import com.metrolist.shared.generated.resources.local_songs
 import com.metrolist.shared.generated.resources.manual
 import com.metrolist.shared.generated.resources.mix
 import com.metrolist.shared.generated.resources.monthly_audience_short
@@ -206,6 +208,7 @@ private fun libraryAutoPlaylistLabels(type: String): Pair<String, String>? {
             "downloaded" -> Res.string.filter_downloaded to Res.string.library_offline_songs
             "top100" -> Res.string.my_top_100 to Res.string.library_top_songs
             "cached" -> Res.string.cached_playlist to Res.string.library_cached_songs
+            "local_songs" -> Res.string.local_songs to Res.string.library_local_songs
             "uploaded" -> Res.string.uploaded_playlist_name to Res.string.library_uploaded_songs
             else -> return null
         }
@@ -232,7 +235,10 @@ fun localizedHiddenLibraryItem(item: HiddenLibraryItem): HiddenLibraryItem =
     }
 
 @Composable
-fun libraryAutoPlaylists(hasNewUploads: Boolean = false): List<LibraryAutoPlaylist> {
+fun libraryAutoPlaylists(
+    hasNewUploads: Boolean = false,
+    includeLocalSongs: Boolean = false,
+): List<LibraryAutoPlaylist> {
     val newLabel = stringResource(Res.string.new_label)
     val playlists =
         buildList {
@@ -255,6 +261,17 @@ fun libraryAutoPlaylists(hasNewUploads: Boolean = false): List<LibraryAutoPlayli
                         title,
                         subtitle,
                         MetrolistIcons.Outlined.Download,
+                    ),
+                )
+            }
+            if (includeLocalSongs && Settings.shared.showLocalPlaylist) {
+                val (title, subtitle) = checkNotNull(libraryAutoPlaylistLabels("local_songs"))
+                add(
+                    LibraryAutoPlaylist(
+                        "local_songs",
+                        title,
+                        subtitle,
+                        MetrolistIcons.Outlined.LibraryMusic,
                     ),
                 )
             }

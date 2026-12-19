@@ -163,6 +163,7 @@ fun SearchScreen(
     showSearchBar: Boolean = true,
     searchBarEndPadding: Dp = 0.dp,
     onAlbumPlay: ((AlbumItem) -> Unit)? = null,
+    discoveryHeader: @Composable () -> Unit = {},
 ) {
     val query = uiState.query
     val isQuerySubmitted = uiState.isQuerySubmitted
@@ -208,6 +209,10 @@ fun SearchScreen(
                             )
                         }
                     }
+                }
+
+                if (query.isBlank()) {
+                    discoveryHeader()
                 }
 
                 SearchContent(

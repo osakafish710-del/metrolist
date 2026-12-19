@@ -16,6 +16,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -32,6 +33,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.uikit.LocalUIViewController
 import androidx.compose.ui.unit.dp
@@ -59,6 +61,9 @@ import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.back
 import com.metrolist.shared.generated.resources.backup_filename_prefix
 import com.metrolist.shared.generated.resources.import_playlist
+import com.metrolist.shared.generated.resources.local_audio_import_result
+import com.metrolist.shared.generated.resources.local_audio_import_truncated
+import com.metrolist.shared.generated.resources.local_audio_importing
 import com.metrolist.shared.generated.resources.playlist_imports_title
 import com.metrolist.shared.listentogether.IosListenTogetherPlayback
 import com.metrolist.shared.listentogether.ListenTogetherLogLevel
@@ -67,6 +72,9 @@ import com.metrolist.shared.listentogether.ListenTogetherManager
 import com.metrolist.shared.listentogether.ListenTogetherPresentationText
 import com.metrolist.shared.listentogether.ListenTogetherTrackResolver
 import com.metrolist.shared.listentogether.toSongItem
+import com.metrolist.shared.localaudio.LocalArtworkMapper
+import com.metrolist.shared.localaudio.isLocalSongId
+import com.metrolist.shared.model.SongItem
 import com.metrolist.shared.model.canEdit
 import com.metrolist.shared.network.createHttpClient
 import com.metrolist.shared.playback.IosMemoryPressure
@@ -89,7 +97,10 @@ import com.metrolist.shared.state.SongMetadataState
 import com.metrolist.shared.state.closestContentCountry
 import com.metrolist.shared.state.contentCountryCodes
 import com.metrolist.shared.storage.IosAudioDownloadManager
+import com.metrolist.shared.storage.IosLocalAudioImportSummary
+import com.metrolist.shared.storage.IosLocalAudioLibrary
 import com.metrolist.shared.storage.ResizableImageDiskCache
+import com.metrolist.shared.storage.iosLocalLibraryRoot
 import com.metrolist.shared.ui.IosDisplayRegionsHost
 import com.metrolist.shared.ui.crash.CrashLogsScreen
 import com.metrolist.shared.ui.listentogether.listenTogetherPresentationMessages
@@ -132,6 +143,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
@@ -171,6 +183,7 @@ import kotlin.time.Clock
 import kotlin.time.TimeSource
 
 private const val MAX_PLAYLIST_IMPORT_BYTES = 16L * 1024L * 1024L
+private const val MAX_LYRICS_IMPORT_BYTES = 2L * 1024L * 1024L
 
 private val oauthCallbackUrlChannel = Channel<String>(Channel.BUFFERED)
 private val oauthCallbackUrls = oauthCallbackUrlChannel.receiveAsFlow()
@@ -229,14 +242,25 @@ private fun MetrolistIOSContent() {
         PendingPlaylistAdds.bind(database, appScope)
     }
     val downloadManager = remember(database, appScope) { IosAudioDownloadManager(database, appScope) }
+    val localAudioLibrary = remember(database) { IosLocalAudioLibrary(database) }
+    LaunchedEffect(localAudioLibrary) {
+        try {
+            localAudioLibrary.cleanupOrphanPartFiles()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            Logger.w("IosLocalAudioLibrary", "Orphan cleanup failed: ${error::class.simpleName}")
+        }
+    }
     val playbackController =
-        remember(player, appScope, database, downloadManager) {
+        remember(player, appScope, database, downloadManager, localAudioLibrary) {
             IosPlaybackController(
                 player,
                 koin.get<StreamResolver>(),
                 database,
                 appScope,
                 audioStorage = downloadManager,
+                localAudioLibrary = localAudioLibrary,
                 musicVideoResolver = koin.get(),
             )
         }
@@ -313,6 +337,8 @@ private fun MetrolistIOSContent() {
     var backupFailure by remember { mutableStateOf<Throwable?>(null) }
     var backupBusy by remember { mutableStateOf(false) }
     var foreignImportStatus by remember { mutableStateOf<String?>(null) }
+    var localImportBusy by remember { mutableStateOf(false) }
+    var localImportStatus by remember { mutableStateOf<String?>(null) }
     var showPlaylistImporter by rememberSaveable { mutableStateOf(false) }
     val storageUsage by downloadManager.storageUsageUpdates.collectAsState()
     val cleanupSession by rememberUpdatedState {
@@ -521,6 +547,97 @@ private fun MetrolistIOSContent() {
         }
     }
 
+    suspend fun showLocalImportResult(summary: IosLocalAudioImportSummary) {
+        val result =
+            getString(
+                Res.string.local_audio_import_result,
+                summary.imported,
+                summary.duplicates,
+                summary.failed,
+            )
+        localImportStatus =
+            if (summary.truncated) {
+                result + "\n" + getString(Res.string.local_audio_import_truncated)
+            } else {
+                result
+            }
+    }
+
+    fun importLocalAudioFiles() {
+        if (localImportBusy) return
+        localImportBusy = true
+        IosNativeFiles.pickAudioFiles(presenter) { urls ->
+            if (urls.isNullOrEmpty()) {
+                localImportBusy = false
+                return@pickAudioFiles
+            }
+            scope.launch {
+                try {
+                    localImportStatus = getString(Res.string.local_audio_importing)
+                    showLocalImportResult(localAudioLibrary.importFiles(urls))
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    Logger.w("IosLocalAudioLibrary", "Local file import failed: ${error::class.simpleName}")
+                    showLocalImportResult(IosLocalAudioImportSummary(0, 0, urls.size, 0, truncated = false))
+                } finally {
+                    localImportBusy = false
+                }
+            }
+        }
+    }
+
+    fun importLocalAudioFolder() {
+        if (localImportBusy) return
+        localImportBusy = true
+        IosNativeFiles.pickAudioFolder(presenter) { folderUrl ->
+            if (folderUrl == null) {
+                localImportBusy = false
+                return@pickAudioFolder
+            }
+            scope.launch {
+                try {
+                    localImportStatus = getString(Res.string.local_audio_importing)
+                    // importFolder holds security-scoped access until the import completes.
+                    showLocalImportResult(localAudioLibrary.importFolder(folderUrl))
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    Logger.w("IosLocalAudioLibrary", "Local folder import failed: ${error::class.simpleName}")
+                    showLocalImportResult(IosLocalAudioImportSummary(0, 0, 1, 0, truncated = false))
+                } finally {
+                    localImportBusy = false
+                }
+            }
+        }
+    }
+
+    /** Picks a photo and stores it as the local song's custom artwork; returns its relative path. */
+    suspend fun pickLocalArtwork(song: SongItem): String? {
+        val bytes = pickIosPlaylistCover(presenter) ?: return null
+        return localAudioLibrary.storeCustomArtwork(song.id, bytes)
+    }
+
+    /** Picks a .lrc file and returns its text; the caller saves it as user lyrics. */
+    suspend fun pickLyricsFile(song: SongItem): String? {
+        require(song.isLocal && isLocalSongId(song.id)) { "Lyrics import is only for local songs" }
+        val url =
+            suspendCancellableCoroutine<NSURL?> { continuation ->
+                IosNativeFiles.pickDocument(presenter, listOf("public.data")) { picked ->
+                    if (continuation.isActive) continuation.resume(picked)
+                }
+                continuation.invokeOnCancellation { IosNativeFiles.cancelDocumentPicker() }
+            } ?: return null
+        require(url.lastPathComponent?.substringAfterLast('.', "")?.lowercase() == "lrc") {
+            "Selected file is not a .lrc lyrics file"
+        }
+        val bytes = withContext(Dispatchers.IO) { IosNativeFiles.readPickedFile(url, MAX_LYRICS_IMPORT_BYTES) }
+        return bytes.decodeToString()
+    }
+
+    /** Removes an imported local song and its managed copies; never touches other songs or files. */
+    suspend fun removeLocalSong(song: SongItem): Boolean = song.isLocal && isLocalSongId(song.id) && localAudioLibrary.delete(song.id)
+
     suspend fun pickPlaylistFile(): PlaylistImportFile? {
         val url =
             suspendCancellableCoroutine<NSURL?> { continuation ->
@@ -634,6 +751,11 @@ private fun MetrolistIOSContent() {
                     storageFreeBytes = storageUsage?.freeBytes,
                     onRemoveDownloads = { ids -> appScope.async { ids.count { downloadManager.removeDownload(it) } }.await() },
                     onDownloadSongs = { songs -> appScope.async { downloadManager.downloadAll(songs) }.await() },
+                    onImportLocalAudioFiles = ::importLocalAudioFiles,
+                    onImportLocalAudioFolder = ::importLocalAudioFolder,
+                    onPickLocalArtwork = ::pickLocalArtwork,
+                    onPickLyricsFile = ::pickLyricsFile,
+                    onRemoveLocalSong = ::removeLocalSong,
                     onDownloadPlaylist = { playlistId -> appScope.async { downloadManager.downloadPlaylist(playlistId) }.await() },
                     onRemovePlaylistDownloads = { playlistId, ids ->
                         appScope
@@ -713,6 +835,29 @@ private fun MetrolistIOSContent() {
             }
             IosUpdateNotice()
         }
+        localImportStatus?.let { status ->
+            LaunchedEffect(status, localImportBusy) {
+                if (!localImportBusy) {
+                    delay(4_000)
+                    if (localImportStatus == status) localImportStatus = null
+                }
+            }
+            Surface(
+                modifier =
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(horizontal = 20.dp, vertical = 96.dp),
+                shape = MaterialTheme.shapes.medium,
+                tonalElevation = 6.dp,
+                shadowElevation = 6.dp,
+            ) {
+                Text(
+                    status,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        }
         IosPageBoundTokenHost()
     }
 }
@@ -786,6 +931,7 @@ internal fun configureIosImageLoader() {
                 .Builder(context)
                 .components {
                     add(IosPlaylistCoverMapper())
+                    add(LocalArtworkMapper(iosLocalLibraryRoot()))
                     add(ArtworkSizingInterceptor { imageLoader })
                     add(KtorNetworkFetcherFactory(concurrentRequestStrategy = { DeDupeConcurrentRequestStrategy() }))
                 }.memoryCache {

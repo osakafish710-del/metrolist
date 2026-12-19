@@ -13,9 +13,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.intl.Locale
 import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.unit.sp
+import com.metrolist.shared.generated.resources.Res
+import com.metrolist.shared.generated.resources.hibiki_dotgothic
+import com.metrolist.shared.generated.resources.hibiki_kaisei_decol
+import com.metrolist.shared.generated.resources.hibiki_mplus_rounded
+import com.metrolist.shared.generated.resources.hibiki_rampart
+import com.metrolist.shared.generated.resources.hibiki_shippori_mincho
+import com.metrolist.shared.generated.resources.hibiki_yusei_magic
+import com.metrolist.shared.generated.resources.hibiki_zen_dots
 import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.settings.resolveAppLanguageTag
 import com.metrolist.shared.state.GlobalYouTube
+import org.jetbrains.compose.resources.Font
 
 @Composable
 fun currentAppLocaleList(): LocaleList = resolveAppLocaleList(Settings.shared.appLanguage, systemLocaleList())
@@ -42,7 +51,17 @@ expect fun localeAwareSystemFontFamily(languageTag: String): FontFamily
 
 @Composable
 fun MetrolistTypography(localeList: LocaleList = currentAppLocaleList()): Typography {
-    val font = localeAwareSystemFontFamily(localeList[0].toLanguageTag())
+    val font =
+        when (Settings.shared.hibikiFontPreset) {
+            "MPLUS_ROUNDED" -> FontFamily(Font(Res.font.hibiki_mplus_rounded))
+            "SHIPPORI_MINCHO" -> FontFamily(Font(Res.font.hibiki_shippori_mincho))
+            "DOTGOTHIC" -> FontFamily(Font(Res.font.hibiki_dotgothic))
+            "RAMPART" -> FontFamily(Font(Res.font.hibiki_rampart))
+            "KAISEI_DECOL" -> FontFamily(Font(Res.font.hibiki_kaisei_decol))
+            "YUSEI_MAGIC" -> FontFamily(Font(Res.font.hibiki_yusei_magic))
+            "ZEN_DOTS" -> FontFamily(Font(Res.font.hibiki_zen_dots))
+            else -> localeAwareSystemFontFamily(localeList[0].toLanguageTag())
+        }
 
     return Typography(
         fontFamily = font,

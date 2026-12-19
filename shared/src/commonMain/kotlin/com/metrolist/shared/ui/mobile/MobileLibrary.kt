@@ -78,6 +78,8 @@ import com.metrolist.shared.generated.resources.remove_selected_count
 import com.metrolist.shared.generated.resources.retry
 import com.metrolist.shared.generated.resources.stored_remove_selected_message
 import com.metrolist.shared.generated.resources.stored_remove_selected_title
+import com.metrolist.shared.localaudio.LOCAL_SONGS_COLLECTION_TYPE
+import com.metrolist.shared.localaudio.localSongs
 import com.metrolist.shared.model.AlbumItem
 import com.metrolist.shared.model.BuiltinPlaylist
 import com.metrolist.shared.model.CollectionMeta
@@ -258,7 +260,7 @@ internal fun MobileLibrary(
     val gridFilter = selectedFilter?.let { LibraryFilterType.valueOf(it.name) } ?: LibraryFilterType.ALL
     val isGridView = Settings.shared.libraryGridView(gridFilter)
     var manualOrder by remember { mutableStateOf(Settings.shared.libraryManualOrder) }
-    val autoPlaylists = libraryAutoPlaylists()
+    val autoPlaylists = libraryAutoPlaylists(includeLocalSongs = true)
 
     val hiddenItemKeys = remember(hiddenVersion, Settings.shared.hiddenLibraryPlaylistsJson) { HiddenLibraryItems.keys() }
     var userRefreshing by remember { mutableStateOf(false) }
@@ -424,6 +426,8 @@ internal fun MobileSongCollectionScreen(
     onSwipeFeedback: (String) -> Unit,
     modifier: Modifier = Modifier,
     bottomContentPadding: Dp = 0.dp,
+    onImportLocalAudioFiles: (() -> Unit)? = null,
+    onImportLocalAudioFolder: (() -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     var showAddSong by remember(localPlaylistId) { mutableStateOf(false) }
@@ -436,6 +440,7 @@ internal fun MobileSongCollectionScreen(
     val isCachedCollection = localPlaylistId == null && type == "cached"
     val isLikedCollection = localPlaylistId == null && type == "liked"
     val isTopCollection = localPlaylistId == null && type == "top100"
+    val isLocalSongsCollection = localPlaylistId == null && type == LOCAL_SONGS_COLLECTION_TYPE
     var topPeriod by remember(type) { mutableStateOf(TopPlaylistPeriod.ALL_TIME) }
     var topDirection by remember(type) { mutableStateOf(SortDirection.DESCENDING) }
     val playlistSortingKey = localPlaylistId?.let { "local:$it" } ?: "special:$type"
@@ -565,6 +570,14 @@ internal fun MobileSongCollectionScreen(
                             "liked" -> {
                                 SongLikeState.likedSongsFlow.collect {
                                     loadedSongs = it
+                                    isLoading = false
+                                }
+                                return@LaunchedEffect
+                            }
+
+                            LOCAL_SONGS_COLLECTION_TYPE -> {
+                                localSongs(database).collect { songs ->
+                                    loadedSongs = songs
                                     isLoading = false
                                 }
                                 return@LaunchedEffect
@@ -786,6 +799,7 @@ internal fun MobileSongCollectionScreen(
                     "downloaded" -> MetrolistIcons.Outlined.Download
                     "top100" -> MetrolistIcons.AutoMirrored.Outlined.TrendingUp
                     "cached" -> MetrolistIcons.Outlined.Cached
+                    LOCAL_SONGS_COLLECTION_TYPE -> MetrolistIcons.Outlined.LibraryMusic
                     "uploaded" -> MetrolistIcons.Outlined.Backup
                     "podcasts" -> MetrolistIcons.Filled.Podcasts
                     "SE" -> MetrolistIcons.AutoMirrored.Outlined.QueueMusic
@@ -991,7 +1005,15 @@ internal fun MobileSongCollectionScreen(
                 },
                 onReorderFinished = { playlistReorder.commit { onSwipeFeedback(errorText) } },
                 aboveOrderControls =
-                    if (isStoredCollection && downloadFilter != null) {
+                    if (isLocalSongsCollection) {
+                        {
+                            LocalSongsImportControls(
+                                isEmpty = baseSongs.isEmpty(),
+                                onImportLocalAudioFiles = onImportLocalAudioFiles,
+                                onImportLocalAudioFolder = onImportLocalAudioFolder,
+                            )
+                        }
+                    } else if (isStoredCollection && downloadFilter != null) {
                         { DownloadPlaylistFilterBar(downloadFilter, database) }
                     } else {
                         null

@@ -9,6 +9,7 @@ import com.metrolist.shared.generated.resources.history
 import com.metrolist.shared.generated.resources.history_playlist_monthly
 import com.metrolist.shared.generated.resources.history_playlist_weekly
 import com.metrolist.shared.generated.resources.liked_songs
+import com.metrolist.shared.generated.resources.local_songs
 import com.metrolist.shared.generated.resources.my_top_100
 import com.metrolist.shared.generated.resources.new_episodes
 import com.metrolist.shared.generated.resources.uploaded_playlist_name
@@ -24,6 +25,7 @@ enum class BuiltinPlaylist(
     DOWNLOADED("auto:downloaded", Res.string.filter_downloaded, "downloaded", "auto_playlist_icon_downloaded"),
     TOP("auto:top100", Res.string.my_top_100, "top100", "auto_playlist_icon_top100"),
     CACHED("auto:cached", Res.string.cached_playlist, "cached", "auto_playlist_icon_cached"),
+    LOCAL_SONGS("auto:local_songs", Res.string.local_songs, "local_songs", "auto_playlist_icon_local"),
     UPLOADED("auto:uploaded", Res.string.uploaded_playlist_name, "uploaded", "auto_playlist_icon_uploaded"),
     NEW_EPISODES("auto:podcasts", Res.string.new_episodes, "podcasts", "auto_playlist_icon_podcasts"),
     SAVED_EPISODES("auto:SE", Res.string.episodes_for_later, "SE", "auto_playlist_icon_episodes"),

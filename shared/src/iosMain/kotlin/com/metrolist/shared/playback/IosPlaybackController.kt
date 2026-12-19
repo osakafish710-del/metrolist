@@ -57,6 +57,7 @@ import com.metrolist.shared.state.GlobalYouTubeRepository
 import com.metrolist.shared.state.PodcastLibrary
 import com.metrolist.shared.state.PodcastPlaybackProgress
 import com.metrolist.shared.storage.IosAudioDownloadManager
+import com.metrolist.shared.storage.IosLocalAudioLibrary
 import com.metrolist.shared.ui.playback.PlaybackController
 import com.metrolist.shared.ui.playback.PlaybackError
 import com.metrolist.shared.ui.playback.PlaybackUiState
@@ -165,6 +166,7 @@ internal class IosPlaybackController(
     private val scope: CoroutineScope,
     private val timeSource: TimeSource = TimeSource.Monotonic,
     private val audioStorage: IosAudioDownloadManager? = null,
+    private val localAudioLibrary: IosLocalAudioLibrary? = null,
     private val persistenceDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val musicVideoResolver: MusicVideoResolver = MusicVideoResolver(),
     private val videoSongLookup: (suspend (String) -> SongItem?)? = null,
@@ -2469,26 +2471,17 @@ internal class IosPlaybackController(
         songs: List<SongItem>,
         startIndex: Int,
         title: String?,
-        shouldCommit: () -> Boolean,
     ): String? {
         deviceConnectRemote?.stopAndAwait(clearPeers = false)
         val song = songs.getOrNull(startIndex) ?: return null
         val selected =
-            requestPlayback(
-                song,
-                songs,
-                startIndex,
-                startPositionMs = 0L,
-                startPlaying = false,
-                preserveShuffle = false,
-                shouldCommit = shouldCommit,
-            ) ?: return null
+            requestPlayback(song, songs, startIndex, startPositionMs = 0L, startPlaying = false, preserveShuffle = false) ?: return null
         val job = resolveJob
         job?.invokeOnCompletion { error ->
             if (error == null && resolveJob === job) {
                 if (pendingPlayback.value != null) {
                     discardPendingPlayback()
-                } else if (shouldCommit()) {
+                } else {
                     clearRadioState()
                     isFiniteQueue = true
                     queueTitle.value = title
@@ -3192,7 +3185,12 @@ internal class IosPlaybackController(
                                 pending
                             }
                         }
-                    val failedCachedVideoId = failedResource?.takeIf { it.clientName == "local" }?.videoId
+                    // Only cached/downloaded audio is quarantined on failure; imported local
+                    // files (profileId "local-file") must never be invalidated or deleted here.
+                    val failedCachedVideoId =
+                        failedResource
+                            ?.takeIf { it.clientName == "local" && it.profileId == "cached-audio" }
+                            ?.videoId
                     if (failedCachedVideoId != null) {
                         try {
                             audioStorage?.invalidateCachedAudio(failedCachedVideoId, requireNotNull(failedResource).url)
@@ -3207,6 +3205,7 @@ internal class IosPlaybackController(
                         }
                     } else {
                         failedResource
+                            ?.takeUnless { it.profileId == "local-file" }
                             ?.takeUnless {
                                 it === failedCaptureResource && player.audioCaptureFailure?.shouldExcludeProfile != true
                             }?.let { failed ->
@@ -3327,6 +3326,8 @@ internal class IosPlaybackController(
 
     private suspend fun reportAudioCaptureFailure(failure: IosAudioCaptureFailure) {
         if (!failure.shouldExcludeProfile) return
+        // Imported local files have no remote profile to exclude or refresh.
+        if (failure.resource.profileId == "local-file") return
         if (audioRecovery.reloadPlayerConfig) {
             resolver.refreshPlayerConfigAfterStreamRejection()
             return
@@ -3508,6 +3509,13 @@ internal class IosPlaybackController(
         skipCachedAudio: Boolean = false,
         refresh: Boolean = false,
     ): PlaybackResource {
+        if (song.id.startsWith("local_")) {
+            // Imported files always play from local storage, ahead of the cache lookup and
+            // regardless of skipCachedAudio/refresh; a missing file is a hard error instead
+            // of falling into the YouTube resolver with a local_ id.
+            return localAudioLibrary?.playbackResource(song)
+                ?: error("Local audio file is unavailable for ${song.id}")
+        }
         val excludedProfiles = audioRecovery.excludedProfiles(song.id)
         if (!skipCachedAudio && !refresh && excludedProfiles.isEmpty()) {
             try {

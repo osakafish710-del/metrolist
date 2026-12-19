@@ -116,6 +116,10 @@ import com.metrolist.shared.constants.GitHubNTransformEnabledKey
 import com.metrolist.shared.constants.GlobalLyricsOffsetMsKey
 import com.metrolist.shared.constants.GridItemSizeKey
 import com.metrolist.shared.constants.HasNewUploadsKey
+import com.metrolist.shared.constants.HibikiBitPerfectKey
+import com.metrolist.shared.constants.HibikiFontPresetKey
+import com.metrolist.shared.constants.HibikiStudyModeKey
+import com.metrolist.shared.constants.HibikiUpsamplingRateKhzKey
 import com.metrolist.shared.constants.HiddenHomeItemsJsonKey
 import com.metrolist.shared.constants.HiddenHomeUndoHintShownKey
 import com.metrolist.shared.constants.HiddenLibraryUndoHintShownKey
@@ -216,6 +220,7 @@ import com.metrolist.shared.constants.ShowExpressiveMiniPlayerPlaylistButtonKey
 import com.metrolist.shared.constants.ShowExpressiveMiniPlayerPreviousButtonKey
 import com.metrolist.shared.constants.ShowExpressiveMiniPlayerProgressKey
 import com.metrolist.shared.constants.ShowExpressiveMiniPlayerSubscribeButtonKey
+import com.metrolist.shared.constants.ShowLocalPlaylistKey
 import com.metrolist.shared.constants.ShowLyricsOnPlayerKey
 import com.metrolist.shared.constants.ShowMiniPlayerLikeButtonKey
 import com.metrolist.shared.constants.ShowMiniPlayerPlaylistButtonKey
@@ -449,7 +454,7 @@ class Settings(
 
     val isPlayerCastButtonVisible: Boolean
         get() = (castEnabled || deviceConnectEnabled) && showPlayerCastButton
-    var playerBackgroundStyle by preference(PlayerBackgroundStyle.SOLID)
+    var playerBackgroundStyle by preference(PlayerBackgroundStyle.BLURRED_ARTWORK)
     var sliderStyle by preference(SliderStyle.DEFAULT)
     var sliderTrackThicknessDp by preference(SliderTrackThicknessDpKey, 5f)
     var playbackSpeed by preference(PlaybackSpeedKey, 1f)
@@ -493,7 +498,7 @@ class Settings(
     var enableLandscapeScaling by preference(EnableLandscapeScalingKey, false)
     var multilineSongTitles by preference(MultilineSongTitlesKey, false)
     var forceBottomNavBar by preference(ForceBottomNavBarKey, false)
-    var slimNavBar by preference(SlimNavBarKey, false)
+    var slimNavBar by preference(SlimNavBarKey, true)
     var floatingNavBar by preference(FloatingNavBarKey, false)
     var floatingTopBar by preference(FloatingTopBarKey, false)
     var floatingSearch by preference(false)
@@ -692,6 +697,7 @@ class Settings(
     var showTopPlaylist by preference(true)
     var showUploadedPlaylist by preference(true)
     var showCachedPlaylist by preference(true)
+    var showLocalPlaylist by preference(ShowLocalPlaylistKey, true)
 
     var songCacheEnabled by preference(true)
     var maxSongCacheSize by preference(1024)
@@ -730,6 +736,10 @@ class Settings(
     var sentryEnabled by preference(SentryEnabledKey, false)
     var blockScreenshots by preference(false)
     var keepScreenOnMode by preference(KeepScreenOnMode.NEVER)
+    var hibikiStudyMode by preference(HibikiStudyModeKey, false)
+    var hibikiUpsamplingRateKhz by preference(HibikiUpsamplingRateKhzKey, 192)
+    var hibikiBitPerfect by preference(HibikiBitPerfectKey, false)
+    var hibikiFontPreset by preference(HibikiFontPresetKey, "SYSTEM")
     var enableDiscordIntegration by preference(false)
     var discordRpcShowArtistIcon by preference(true)
     var discordAdvancedMode by preference(false)

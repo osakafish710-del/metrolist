@@ -18,12 +18,21 @@ import com.metrolist.shared.db.MusicDatabase
 import com.metrolist.shared.db.isHistoryPlaylistId
 import com.metrolist.shared.db.refreshHistoryPlaylist
 import com.metrolist.shared.generated.resources.Res
+import com.metrolist.shared.generated.resources.cancel
+import com.metrolist.shared.generated.resources.change_song_artwork
 import com.metrolist.shared.generated.resources.dismiss
 import com.metrolist.shared.generated.resources.edit_playlist_cover
 import com.metrolist.shared.generated.resources.error_occurred
+import com.metrolist.shared.generated.resources.import_lyrics_file
 import com.metrolist.shared.generated.resources.play
+import com.metrolist.shared.generated.resources.remove
+import com.metrolist.shared.generated.resources.remove_local_song
+import com.metrolist.shared.generated.resources.remove_local_song_message
+import com.metrolist.shared.generated.resources.song_updated
 import com.metrolist.shared.listentogether.ListenTogetherManager
 import com.metrolist.shared.listentogether.ListenTogetherRoomRole
+import com.metrolist.shared.localaudio.isLocalSongId
+import com.metrolist.shared.localaudio.setLocalCustomArtwork
 import com.metrolist.shared.model.AlbumItem
 import com.metrolist.shared.model.ArtistItem
 import com.metrolist.shared.model.EpisodeItem
@@ -32,22 +41,28 @@ import com.metrolist.shared.model.PodcastItem
 import com.metrolist.shared.model.SongItem
 import com.metrolist.shared.model.YTItem
 import com.metrolist.shared.model.canEdit
+import com.metrolist.shared.model.editSongMetadata
+import com.metrolist.shared.model.resetSongMetadata
 import com.metrolist.shared.model.toSongItem
 import com.metrolist.shared.playback.PlayerSession
 import com.metrolist.shared.playback.fromPlaylist
+import com.metrolist.shared.repository.LyricsRepository
 import com.metrolist.shared.settings.BlockedContent
 import com.metrolist.shared.settings.HiddenLibraryItems
 import com.metrolist.shared.state.AlbumLikeState
 import com.metrolist.shared.state.AlbumLikeToggleAlreadyInProgressException
 import com.metrolist.shared.state.GlobalYouTubeRepository
 import com.metrolist.shared.state.SongLikeState
+import com.metrolist.shared.state.SongMetadataState
 import com.metrolist.shared.storage.trackedDownloadPlaylistId
 import com.metrolist.shared.ui.components.AlertDialog
+import com.metrolist.shared.ui.components.PlayerMenuAction
 import com.metrolist.shared.ui.components.isDislikedAsState
 import com.metrolist.shared.ui.components.isLikedAsState
 import com.metrolist.shared.ui.components.localizedBuiltinPlaylist
 import com.metrolist.shared.ui.icons.MetrolistIcons
 import com.metrolist.shared.ui.menu.BuiltinPlaylistMenu
+import com.metrolist.shared.ui.menu.EditSongDialog
 import com.metrolist.shared.ui.menu.MediaDownloadState
 import com.metrolist.shared.ui.menu.MediaMenuPlaybackActions
 import com.metrolist.shared.ui.menu.MediaMenuSheet
@@ -66,9 +81,13 @@ import com.metrolist.shared.ui.playback.PlaybackController
 import com.metrolist.shared.utils.ShareUrls
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.stringResource
+import org.koin.mp.KoinPlatform
 import com.metrolist.shared.db.entities.toSongItem as storedSongToSongItem
 
 private suspend fun loadPlaylistMenuSongs(
@@ -120,6 +139,9 @@ internal fun MobileItemMenu(
     onShowSongDetails: (SongItem) -> Unit,
     scope: CoroutineScope,
     onShareText: ((String) -> Unit)? = null,
+    onPickLocalArtwork: (suspend (SongItem) -> String?)? = null,
+    onPickLyricsFile: (suspend (SongItem) -> String?)? = null,
+    onRemoveLocalSong: (suspend (SongItem) -> Boolean)? = null,
 ) {
     if (item is PlaylistItem && item.id.startsWith("auto:") && item.id != "auto:liked") {
         BuiltinPlaylistMenu(item, database, onDismiss)
@@ -133,91 +155,222 @@ internal fun MobileItemMenu(
             val song = rememberSongWithAlbum(item as? SongItem ?: (item as EpisodeItem).toSongItem())
             val pin = rememberSpeedDialToggle(song, database)
             val deleteUploadAction = rememberDeleteUploadAction(song, database, onDismiss)
-            MediaMenuSheet(
-                onDismiss = { onDismiss() },
-                model =
-                    songMediaMenuModel(
-                        song = song,
-                        deleteUploadAction = deleteUploadAction,
-                        onDismiss = { onDismiss() },
-                        isLiked = SongLikeState.isLikedAsState(song.id),
-                        isDisliked = SongLikeState.isDislikedAsState(song.id),
-                        isPinned = pin.isPinned,
-                        isGuest = isGuest,
-                        onShowDetails = {
-                            onDismiss()
-                            onShowSongDetails(song)
-                        },
-                        onBlockArtist =
-                            song.artists.firstOrNull { it.id != null }?.let { artist ->
-                                { BlockedContent.blockArtist(artist) }
+            var showEditDialog by remember(song.id) { mutableStateOf(false) }
+            var confirmRemoveLocal by remember(song.id) { mutableStateOf(false) }
+            val isLocalSong = song.isLocal && isLocalSongId(song.id)
+            val errorText = stringResource(Res.string.error_occurred)
+            val updatedText = stringResource(Res.string.song_updated)
+            if (showEditDialog) {
+                val effectiveSong = SongMetadataState.displayed(song)
+                EditSongDialog(
+                    title = effectiveSong.title,
+                    artist =
+                        effectiveSong.artists
+                            .firstOrNull()
+                            ?.name
+                            .orEmpty(),
+                    onSave = { title, artist ->
+                        withContext(Dispatchers.IO) { editSongMetadata(database, song, title, artist) }
+                    },
+                    onSaved = {
+                        showEditDialog = false
+                        onError(updatedText)
+                        onDismiss()
+                    },
+                    onDismiss = { showEditDialog = false },
+                    onReset = { withContext(Dispatchers.IO) { resetSongMetadata(database, song.id) } },
+                )
+            }
+            if (confirmRemoveLocal) {
+                AlertDialog(
+                    onDismissRequest = { confirmRemoveLocal = false },
+                    title = { Text(stringResource(Res.string.remove_local_song)) },
+                    text = { Text(stringResource(Res.string.remove_local_song_message)) },
+                    confirmButton = {
+                        TextButton(
+                            onClick = {
+                                confirmRemoveLocal = false
+                                val remove = onRemoveLocalSong
+                                scope.launch {
+                                    val removed =
+                                        try {
+                                            remove?.invoke(song) == true
+                                        } catch (error: CancellationException) {
+                                            throw error
+                                        } catch (_: Exception) {
+                                            false
+                                        }
+                                    if (!removed) onError(errorText)
+                                    onDismiss()
+                                }
                             },
-                        onSuggestToHost = { listenTogetherManager.suggestTrack(song) },
-                        downloadState =
-                            if (song.id in
-                                downloadedSongIds
-                            ) {
-                                MediaDownloadState.DOWNLOADED
-                            } else {
-                                MediaDownloadState.NOT_DOWNLOADED
+                            shapes = ButtonDefaults.shapes(),
+                        ) { Text(stringResource(Res.string.remove)) }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { confirmRemoveLocal = false }, shapes = ButtonDefaults.shapes()) {
+                            Text(stringResource(Res.string.cancel))
+                        }
+                    },
+                )
+            }
+            if (!showEditDialog && !confirmRemoveLocal) {
+                MediaMenuSheet(
+                    onDismiss = { onDismiss() },
+                    model =
+                        songMediaMenuModel(
+                            song = song,
+                            deleteUploadAction = deleteUploadAction,
+                            onDismiss = { onDismiss() },
+                            isLiked = SongLikeState.isLikedAsState(song.id),
+                            isDisliked = SongLikeState.isDislikedAsState(song.id),
+                            isPinned = pin.isPinned,
+                            isGuest = isGuest,
+                            onShowDetails = {
+                                onDismiss()
+                                onShowSongDetails(song)
                             },
-                        onDownload =
-                            if (song.isLocal) {
-                                null
-                            } else {
-                                {
-                                    if (song.id in
-                                        downloadedSongIds
-                                    ) {
-                                        onRemoveDownloads(listOf(song.id))
-                                    } else {
-                                        onDownloadSong(song)
+                            onBlockArtist =
+                                song.artists.firstOrNull { it.id != null }?.let { artist ->
+                                    { BlockedContent.blockArtist(artist) }
+                                },
+                            onSuggestToHost = { listenTogetherManager.suggestTrack(song) },
+                            downloadState =
+                                if (song.id in
+                                    downloadedSongIds
+                                ) {
+                                    MediaDownloadState.DOWNLOADED
+                                } else {
+                                    MediaDownloadState.NOT_DOWNLOADED
+                                },
+                            onDownload =
+                                if (song.isLocal) {
+                                    null
+                                } else {
+                                    {
+                                        if (song.id in
+                                            downloadedSongIds
+                                        ) {
+                                            onRemoveDownloads(listOf(song.id))
+                                        } else {
+                                            onDownloadSong(song)
+                                        }
                                     }
-                                }
+                                },
+                            onPlay =
+                                if (isGuest) {
+                                    null
+                                } else {
+                                    { playbackController.play(song.fromPlaylist(queuePlaylistId)) }
+                                },
+                            onLike = { SongLikeState.toggleLike(song) },
+                            onDislike = { playerSession.toggleDislike(song) },
+                            onStartRadio = if (isLocalSong) null else ({ playbackController.startRadio(song) }),
+                            onShare =
+                                if (isLocalSong) {
+                                    null
+                                } else {
+                                    { (onShareText ?: onCopyText).invoke(ShareUrls.song(song.id)) }
+                                },
+                            onAltShare =
+                                if (isLocalSong) {
+                                    null
+                                } else {
+                                    { onCopyText(ShareUrls.song(song.id)) }
+                                },
+                            onPlayNext = { playbackController.playNext(listOf(song.fromPlaylist(queuePlaylistId))) },
+                            onAddToQueue = { playbackController.addToQueue(listOf(song.fromPlaylist(queuePlaylistId))) },
+                            onTogglePin = pin.toggle,
+                            onAddToPlaylist = {
+                                onAddToPlaylist(song)
+                                onDismiss()
                             },
-                        onPlay =
-                            if (isGuest) {
-                                null
-                            } else {
-                                { playbackController.play(song.fromPlaylist(queuePlaylistId)) }
+                            onGoToArtist = { artistId ->
+                                onDismiss()
+                                onOpenArtist(artistId)
                             },
-                        onLike = { SongLikeState.toggleLike(song) },
-                        onDislike = { playerSession.toggleDislike(song) },
-                        onStartRadio = { playbackController.startRadio(song) },
-                        onShare = {
-                            (onShareText ?: onCopyText).invoke(ShareUrls.song(song.id))
-                        },
-                        onAltShare = {
-                            onCopyText(ShareUrls.song(song.id))
-                        },
-                        onPlayNext = { playbackController.playNext(listOf(song.fromPlaylist(queuePlaylistId))) },
-                        onAddToQueue = { playbackController.addToQueue(listOf(song.fromPlaylist(queuePlaylistId))) },
-                        onTogglePin = pin.toggle,
-                        onAddToPlaylist = {
-                            onAddToPlaylist(song)
-                            onDismiss()
-                        },
-                        onGoToArtist = { artistId ->
-                            onDismiss()
-                            onOpenArtist(artistId)
-                        },
-                        onGoToAlbum =
-                            song.album?.id?.let { albumId ->
-                                {
-                                    onDismiss()
-                                    onOpenAlbum(albumId, song.album.name)
-                                }
-                            },
-                        onRemove =
-                            removeFromPlaylist?.let { remove ->
-                                {
-                                    onDismiss()
-                                    remove()
-                                }
-                            },
-                        removeLabel = removeLabel,
-                    ),
-            )
+                            onGoToAlbum =
+                                song.album?.id?.let { albumId ->
+                                    {
+                                        onDismiss()
+                                        onOpenAlbum(albumId, song.album.name)
+                                    }
+                                },
+                            onRemove =
+                                removeFromPlaylist?.let { remove ->
+                                    {
+                                        onDismiss()
+                                        remove()
+                                    }
+                                },
+                            removeLabel = removeLabel,
+                            onEdit = if (isGuest) null else ({ showEditDialog = true }),
+                            additionalActions =
+                                if (!isLocalSong || isGuest) {
+                                    emptyList()
+                                } else {
+                                    listOfNotNull(
+                                        onPickLocalArtwork?.let { pickArtwork ->
+                                            PlayerMenuAction(
+                                                MetrolistIcons.Outlined.Image,
+                                                stringResource(Res.string.change_song_artwork),
+                                                onClick = {
+                                                    scope.launch {
+                                                        try {
+                                                            val path = pickArtwork(song)
+                                                            if (path != null) {
+                                                                withContext(Dispatchers.IO) {
+                                                                    setLocalCustomArtwork(database, song.id, path)
+                                                                }
+                                                                onError(updatedText)
+                                                            }
+                                                        } catch (error: CancellationException) {
+                                                            throw error
+                                                        } catch (_: Exception) {
+                                                            onError(errorText)
+                                                        }
+                                                        onDismiss()
+                                                    }
+                                                },
+                                            )
+                                        },
+                                        onPickLyricsFile?.let { pickLyrics ->
+                                            PlayerMenuAction(
+                                                MetrolistIcons.Outlined.Lyrics,
+                                                stringResource(Res.string.import_lyrics_file),
+                                                onClick = {
+                                                    scope.launch {
+                                                        try {
+                                                            val text = pickLyrics(song)
+                                                            if (text != null) {
+                                                                KoinPlatform
+                                                                    .getKoin()
+                                                                    .get<LyricsRepository>()
+                                                                    .saveImportedLyricsFile(song.id, text)
+                                                                onError(updatedText)
+                                                            }
+                                                        } catch (error: CancellationException) {
+                                                            throw error
+                                                        } catch (_: Exception) {
+                                                            onError(errorText)
+                                                        }
+                                                        onDismiss()
+                                                    }
+                                                },
+                                            )
+                                        },
+                                        onRemoveLocalSong?.let {
+                                            PlayerMenuAction(
+                                                MetrolistIcons.Outlined.Delete,
+                                                stringResource(Res.string.remove_local_song),
+                                                onClick = { confirmRemoveLocal = true },
+                                            )
+                                        },
+                                    )
+                                },
+                        ),
+                )
+            }
         }
 
         is PlaylistItem -> {
