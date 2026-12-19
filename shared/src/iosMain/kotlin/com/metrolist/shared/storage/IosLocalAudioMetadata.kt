@@ -3,6 +3,7 @@ package com.metrolist.shared.storage
 import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ByteVarOf
 import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.pointed
 import kotlinx.cinterop.readBytes
 import kotlinx.cinterop.reinterpret
 import kotlinx.coroutines.Dispatchers
@@ -16,6 +17,13 @@ import platform.AVFoundation.AVAssetTrack
 import platform.AVFoundation.AVMediaTypeAudio
 import platform.AVFoundation.AVMetadataItem
 import platform.AVFoundation.AVURLAsset
+import platform.AVFoundation.commonKey
+import platform.AVFoundation.commonMetadata
+import platform.AVFoundation.dataValue
+import platform.AVFoundation.estimatedDataRate
+import platform.AVFoundation.formatDescriptions
+import platform.AVFoundation.metadata
+import platform.AVFoundation.stringValue
 import platform.AVFoundation.tracksWithMediaType
 import platform.CoreMedia.CMAudioFormatDescriptionGetStreamBasicDescription
 import platform.CoreMedia.CMTimeGetSeconds

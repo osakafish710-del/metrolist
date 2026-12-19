@@ -430,7 +430,9 @@ internal class IosLocalAudioLibrary(
         try {
             val hashing = HashingSink.sha256(FileSystem.SYSTEM.sink(partPath.toPath()))
             var copied = 0L
-            hashing.buffer().use { sink ->
+            // BufferedSink is not AutoCloseable on Kotlin/Native, so close it explicitly.
+            val sink = hashing.buffer()
+            try {
                 while (true) {
                     currentCoroutineContext().ensureActive()
                     val data =
@@ -446,6 +448,8 @@ internal class IosLocalAudioLibrary(
                     copied += count
                 }
                 sink.flush()
+            } finally {
+                sink.close()
             }
             check(copied == sourceSize) { "Selected file changed while being copied" }
             return hashing.hash.hex()

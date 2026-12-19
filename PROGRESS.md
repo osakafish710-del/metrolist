@@ -346,3 +346,25 @@ d79185f), so the diff was applied onto a drifted base.
 - Local :shared:compileKotlinDesktop could not be re-run in this session:
   Gradle daemon localhost connection approval timed out / daemon connect
   failed. Compile verification of the merged tree is still pending.
+
+## Update 2026-12-19: fix iOS compile errors from CI run 50440903151 log
+
+User supplied the full CI log as PDF. compileKotlinIosArm64 reported
+22 errors, all in 3 iosMain files; everything else (UTType picker,
+loadValuesAsynchronouslyForKeys, security-scoped access, commonMain)
+compiled. Root cause: Kotlin/Native exposes ObjC category members as
+extension properties/functions that must be imported individually
+(same pattern as existing platform.AVFoundation.duration /
+platform.AVFAudio.sampleRate imports).
+
+- MusicPlayer.kt: import platform.AVFAudio.setPreferredSampleRate.
+- IosLocalAudioMetadata.kt: import commonMetadata, metadata,
+  commonKey, stringValue, dataValue, formatDescriptions,
+  estimatedDataRate (platform.AVFoundation) and kotlinx.cinterop.pointed.
+  The mSampleRate/mBitsPerChannel/mChannelsPerFrame and type-inference
+  errors were cascades from the missing pointed import.
+- IosLocalAudioLibrary.kt: okio BufferedSink is not AutoCloseable on
+  Kotlin/Native, so hashing.buffer().use {} did not resolve; replaced
+  with explicit try/finally close.
+
+Push these 3 files + PROGRESS.md to fork main, then re-run workflow.

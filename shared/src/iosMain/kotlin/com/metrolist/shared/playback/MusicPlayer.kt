@@ -110,6 +110,7 @@ import platform.AVFAudio.currentRoute
 import platform.AVFAudio.outputVolume
 import platform.AVFAudio.sampleRate
 import platform.AVFAudio.setActive
+import platform.AVFAudio.setPreferredSampleRate
 import platform.AVFoundation.AVAsset
 import platform.AVFoundation.AVAudioTimePitchAlgorithmSpectral
 import platform.AVFoundation.AVAudioTimePitchAlgorithmVarispeed
