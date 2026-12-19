@@ -218,9 +218,23 @@ def generate_icon() -> None:
     print(f"icon {ICON_PATH.relative_to(ROOT)}: {ICON_PATH.stat().st_size} bytes")
 
 
+def restore_exec_bits() -> None:
+    # The GitHub integration used to push this diff does not preserve file
+    # modes, so scripts/build_ios.sh lands on the fork without its execute
+    # bit and the workflow's `./scripts/build_ios.sh --ipa` step fails with
+    # "Permission denied" (CI run #6). This script runs in an earlier
+    # workflow step via python3, so restore the bit here instead of making
+    # anyone edit the workflow file by hand.
+    build_script = ROOT / "scripts/build_ios.sh"
+    if build_script.exists():
+        build_script.chmod(0o755)
+        print(f"exec bit restored: {build_script.relative_to(ROOT)}")
+
+
 def main() -> int:
     # CI logs are easier to read when progress appears as it happens.
     sys.stdout.reconfigure(line_buffering=True)  # type: ignore[union-attr]
+    restore_exec_bits()
     fetch_fonts()
     generate_icon()
     print("hibiki assets ready")

@@ -411,3 +411,17 @@ scripts/test_build_ios.py + PROGRESS.md to fork main, then the user only
 presses Run workflow (no file editing). If the user meanwhile edited the
 workflow to linkDebug/--ipa-debug, this still works: debug link runs,
 --ipa-debug archives Debug, the disabled release task is irrelevant.
+
+## Update 2026-12-19: CI #6 permission denied, restore exec bit in assets step
+
+Run #6 (50474854323): the disabled release-link step passed (9m19s of
+Gradle configuration/dependencies), then "Build IPA" failed instantly with
+`./scripts/build_ios.sh: Permission denied`. The snapshot push path does not
+preserve file modes, so build_ios.sh landed on the fork as 100644. Instead
+of asking the user to hand-edit the workflow to `bash scripts/build_ios.sh`,
+scripts/hibiki_fetch_assets.py (run via python3 in an earlier step) now
+chmods scripts/build_ios.sh to 0o755 at startup. Verified locally:
+py_compile, and restore_exec_bits() turned a 644 copy back to 755.
+Next: push scripts/hibiki_fetch_assets.py + PROGRESS.md to fork main, then
+the user only presses Run workflow. If the workflow was already edited to
+`bash scripts/build_ios.sh --ipa`, this is harmless either way.
