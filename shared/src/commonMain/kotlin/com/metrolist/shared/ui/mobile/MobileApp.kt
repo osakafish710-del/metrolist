@@ -202,6 +202,7 @@ import com.metrolist.shared.settings.displayName
 import com.metrolist.shared.state.GlobalYouTube
 import com.metrolist.shared.state.GlobalYouTubeRepository
 import com.metrolist.shared.state.SongLikeState
+import com.metrolist.shared.state.SongMetadataState
 import com.metrolist.shared.state.UploadNotificationState
 import com.metrolist.shared.state.rememberArtistSubscription
 import com.metrolist.shared.state.toggleArtistSubscription
@@ -2249,8 +2250,9 @@ fun MobileApp(
                                 val miniPlayerActive = !sheetState.isExpanded && lifecycleState == Lifecycle.State.RESUMED
                                 val positionMs = playerSession.currentPosition.collectWhilePlayerActive(miniPlayerActive)
                                 val song = playbackState.currentSong
+                                val displayedSong = SongMetadataState.displayed(song)
                                 val isLiked = SongLikeState.isLikedAsState(song.id)
-                                val artist = song.artists.firstOrNull { !it.id.isNullOrBlank() }
+                                val artist = displayedSong.artists.firstOrNull { !it.id.isNullOrBlank() }
                                 val artistId = artist?.id
                                 val isArtistSubscribed = rememberArtistSubscription(database, artistId)
                                 val subscribedMessage = stringResource(Res.string.subscribed_to_artist, artist?.displayName.orEmpty())
@@ -2263,7 +2265,7 @@ fun MobileApp(
                                 ) {
                                     MiniPlayer(
                                         isActive = miniPlayerActive,
-                                        song = song,
+                                        song = displayedSong,
                                         isPlaying = playbackState.isPlaying,
                                         isLoading = playbackState.isLoading,
                                         positionMs = { positionMs.value },
@@ -2280,7 +2282,8 @@ fun MobileApp(
                                                         database,
                                                         GlobalYouTubeRepository.instance,
                                                         artistId,
-                                                        artist.displayName,
+                                                        displayedSong.canonicalArtists?.firstOrNull { it.id == artistId }?.name
+                                                            ?: artist.name,
                                                         onSubscriptionChanged = { subscribed ->
                                                             if (subscribed) onSwipeFeedback(subscribedMessage)
                                                         },

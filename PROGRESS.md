@@ -325,3 +325,24 @@ self-contained instead:
   before the script. If that line itself is what failed on the runner, the
   step fails before the script starts and the workflow line must be removed
   or changed by hand in the GitHub web UI; the script no longer needs it.
+
+## Update 2026-12-19: merge upstream main (814471a) into feat/hibiki
+
+Second CI run (50436080825) passed fetch-assets and failed in
+:linkReleaseFrameworkIosArm64 / compileKotlinIosArm64 after ~8 min.
+The fork main is upstream 814471a + the Hibiki text diff (based on
+d79185f), so the diff was applied onto a drifted base.
+
+- Merged origin/main (814471a) into feat/hibiki locally; merge was clean
+  (no conflicts). Only 3 Hibiki-touched files also changed upstream and
+  were auto-merged: strings.xml, MobileApp.kt (SongMetadataState),
+  IosPlaybackController.kt (shouldCommit parameter). These 3 merged
+  files are the ones to push to the fork main to align it with this tree.
+- Note: there is no AppearanceSettingsScreen.kt in upstream, the fork, or
+  this tree (checked raw URL, connector, and git ls-tree), and every
+  commonMain file referencing FontFamily imports
+  androidx.compose.ui.text.font.FontFamily. If CI errors name that file,
+  the log excerpt needs re-checking.
+- Local :shared:compileKotlinDesktop could not be re-run in this session:
+  Gradle daemon localhost connection approval timed out / daemon connect
+  failed. Compile verification of the merged tree is still pending.
