@@ -302,3 +302,26 @@ only the Hibiki text diff onto the fork; binaries are produced in CI.
   upstream main (not d79185f); push the diff onto a branch based on the fork
   as-is only if upstream main has not drifted in the touched files, otherwise
   base the branch on d79185f.
+
+## Update 2026-12-19: CI fetch-assets failure hardening
+
+First GitHub Actions run (50435284479) failed in the "Fetch Hibiki fonts
+and generate app icon" step after ~3s; log body not inspected. Likely cause:
+macOS runner Python is externally-managed (PEP 668), so plain
+`pip install pillow` fails. The workflow file cannot be pushed through the
+GitHub integration, so `scripts/hibiki_fetch_assets.py` is now
+self-contained instead:
+
+- If Pillow is missing, the script installs it itself: `pip install --user`,
+  then `pip install --break-system-packages`, then a throwaway venv +
+  re-exec under the venv interpreter (env-guarded against loops). Each
+  attempt and its error tail are printed.
+- Downloads retry 3x with backoff (except 403/404) and failures exit naming
+  the URL and cause. Stdout is line-buffered for CI logs.
+- Verified locally: normal run completes (fonts + icon, no git diff besides
+  the script); run under a fresh venv without Pillow also completes via the
+  pip fallback and regenerates the identical 12458-byte icon.
+- Caveat: the workflow still runs `python3 -m pip install --quiet pillow`
+  before the script. If that line itself is what failed on the runner, the
+  step fails before the script starts and the workflow line must be removed
+  or changed by hand in the GitHub web UI; the script no longer needs it.

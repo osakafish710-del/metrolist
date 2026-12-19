@@ -14,13 +14,20 @@ instead of being pushed:
   iosApp/Assets.xcassets/AppIcon.appiconset/AppIcon.png.
 
 Run before building: python3 scripts/hibiki_fetch_assets.py
-Requires Pillow for icon generation (pip install pillow).
+Pillow is required for icon generation; if it is missing the script tries to
+install it itself (pip --user, pip --break-system-packages, then a throwaway
+venv + re-exec), so the CI workflow does not need its own pip step to work.
 """
 
 from __future__ import annotations
 
 import io
+import os
+import subprocess
 import sys
+import tempfile
+import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -57,9 +64,91 @@ GRADIENT_BOTTOM = (60, 40, 150)
 
 
 def download(url: str) -> bytes:
-    request = urllib.request.Request(url, headers={"User-Agent": "hibiki-fetch-assets"})
-    with urllib.request.urlopen(request, timeout=120) as response:
-        return response.read()
+    """Download with retries; on failure exit naming the URL and the cause."""
+    last_error: Exception | None = None
+    for attempt in range(1, 4):
+        try:
+            request = urllib.request.Request(
+                url, headers={"User-Agent": "hibiki-fetch-assets"}
+            )
+            with urllib.request.urlopen(request, timeout=120) as response:
+                return response.read()
+        except urllib.error.HTTPError as error:
+            last_error = error
+            print(f"download attempt {attempt}/3 failed: HTTP {error.code} {url}")
+            if error.code in (403, 404):
+                break  # Retrying will not fix a missing/forbidden file.
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as error:
+            last_error = error
+            print(f"download attempt {attempt}/3 failed: {error} ({url})")
+        if attempt < 3:
+            time.sleep(2 * attempt)
+    raise SystemExit(f"ERROR: could not download {url}: {last_error}")
+
+
+def _pillow_available() -> bool:
+    try:
+        import PIL  # noqa: F401
+
+        return True
+    except ImportError:
+        return False
+
+
+def _run(command: list[str]) -> bool:
+    print("+", " ".join(command))
+    result = subprocess.run(command, capture_output=True, text=True)
+    if result.returncode != 0:
+        tail = (result.stderr or result.stdout).strip().splitlines()[-5:]
+        for line in tail:
+            print(f"  {line}")
+    return result.returncode == 0
+
+
+def ensure_pillow() -> None:
+    """Make Pillow importable, installing it if needed.
+
+    macOS GitHub runners ship an externally-managed Python (PEP 668), so a
+    plain `pip install pillow` fails there. Try, in order: pip --user,
+    pip --break-system-packages, and finally a throwaway venv with this
+    script re-executed under the venv interpreter (guarded against loops).
+    """
+    if _pillow_available():
+        return
+    print("Pillow not found; trying to install it")
+    pip = [sys.executable, "-m", "pip", "install", "--quiet", "pillow"]
+    for extra in (["--user"], ["--break-system-packages"]):
+        if _run(pip + extra):
+            # A --user install may land in a site-packages dir that this
+            # already-running interpreter has not picked up yet.
+            import importlib
+            import site
+
+            importlib.invalidate_caches()
+            user_site = site.getusersitepackages()
+            if user_site not in sys.path:
+                site.addsitedir(user_site)
+            if _pillow_available():
+                print("Pillow installed via pip", " ".join(extra))
+                return
+    if os.environ.get("HIBIKI_ASSETS_REEXEC") == "1":
+        raise SystemExit(
+            "ERROR: Pillow is still unavailable after venv re-exec; "
+            "install it manually (pip install pillow) and rerun"
+        )
+    venv_dir = Path(tempfile.mkdtemp(prefix="hibiki-assets-venv-"))
+    print(f"falling back to a throwaway venv at {venv_dir}")
+    if not _run([sys.executable, "-m", "venv", str(venv_dir)]):
+        raise SystemExit("ERROR: could not create a venv to install Pillow")
+    venv_python = venv_dir / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    if not _run([str(venv_python), "-m", "pip", "install", "--quiet", "pillow"]):
+        raise SystemExit("ERROR: could not install Pillow into the throwaway venv")
+    env = dict(os.environ, HIBIKI_ASSETS_REEXEC="1")
+    print(f"re-executing under {venv_python}")
+    result = subprocess.run(
+        [str(venv_python), str(Path(__file__).resolve()), *sys.argv[1:]], env=env
+    )
+    sys.exit(result.returncode)
 
 
 def download_license(url: str) -> bytes:
@@ -84,10 +173,8 @@ def fetch_fonts() -> None:
 
 
 def generate_icon() -> None:
-    try:
-        from PIL import Image, ImageDraw, ImageFont
-    except ImportError:
-        raise SystemExit("Pillow is required for icon generation: pip install pillow")
+    ensure_pillow()
+    from PIL import Image, ImageDraw, ImageFont
 
     directory, filename = ICON_FONT
     font_data = download(f"{BASE}/{directory}/{filename}")
@@ -132,8 +219,11 @@ def generate_icon() -> None:
 
 
 def main() -> int:
+    # CI logs are easier to read when progress appears as it happens.
+    sys.stdout.reconfigure(line_buffering=True)  # type: ignore[union-attr]
     fetch_fonts()
     generate_icon()
+    print("hibiki assets ready")
     return 0
 
 
