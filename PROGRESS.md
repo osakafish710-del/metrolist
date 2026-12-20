@@ -703,3 +703,16 @@ combined with build #8 / on-device feedback into one next build.
   settings keys now present in values-ja, format specifiers match base
   for every settings key, git diff --check clean. Gradle compile not run
   (daemon localhost issue, and no Kotlin changed; resource-only change).
+
+## 2026-12-20 video switch fix
+- User report: "Switch to video" in the player menu did nothing on iOS.
+- Root cause: iOS video mode resolved with allowHls=true; HLS returns a muxed
+  resource with no separate videoUrl, and setVideoMode then rejected it
+  silently (also rejected any resource with musicVideoId set).
+- Fix: resolve video with allowHls=false, accept muxed progressive/HLS
+  resources by playing their main URL on the muted surface player, use
+  videoHeaders on the iOS surface, log when video is unavailable.
+- values-ja: added switch_to_audio / switch_to_video (were English).
+- Verification: ktlint --format clean, git diff --check clean, values-ja XML
+  parses with no duplicate keys. Gradle compile not run (daemon issue);
+  iOS device verification still needed.

@@ -69,9 +69,10 @@ internal actual fun MobileMusicVideoSurface(
     }
 
     IosKeepScreenOnEffect(state.isPlaying && surfaceVisible)
+    val videoHeaders = resource.videoHeaders ?: resource.headers
     val video =
-        remember(controller, url, resource.headers) {
-            iosController?.musicVideoSurfacePlayer(url, resource.headers) ?: IosMusicVideoSurfacePlayer(url, resource.headers)
+        remember(controller, url, videoHeaders) {
+            iosController?.musicVideoSurfacePlayer(url, videoHeaders) ?: IosMusicVideoSurfacePlayer(url, videoHeaders)
         }
     var firstFrameRendered by remember(video) { mutableStateOf(video.ready && video.positionSynchronized) }
     var foreground by remember {

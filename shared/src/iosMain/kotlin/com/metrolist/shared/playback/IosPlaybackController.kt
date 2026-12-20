@@ -2149,9 +2149,11 @@ internal class IosPlaybackController(
                                         ?: repository().getSongMetadata(resolvedVideo.videoId)
                                 }
                         } ?: return@launch
+                    // HLS resolves to a muxed stream with no separate videoUrl, which the
+                    // check below rejects, so video mode silently never turned on.
                     val hints =
                         videoSong.toContentHints(wantVideo = true).withIosAudioCapabilities(
-                            allowHls = true,
+                            allowHls = false,
                             allowSabr = false,
                             allowBoundedRange = false,
                         )
@@ -2165,12 +2167,32 @@ internal class IosPlaybackController(
                             }
                         }
                     if (requestId != videoModeRequestId || player.currentSong.value?.id != song.id) return@launch
-                    if (!resource.hasDirectVideo || resource.musicVideoId != null) {
+                    // A muxed progressive/HLS resource carries the picture in its main
+                    // URL; the muted surface player can play that directly.
+                    val videoResource =
+                        when {
+                            resource.hasDirectVideo -> {
+                                resource
+                            }
+
+                            resource.isMuxedProgressive || !resource.isDirectFile -> {
+                                resource.copy(videoUrl = resource.url, videoHeaders = resource.headers)
+                            }
+
+                            else -> {
+                                null
+                            }
+                        }
+                    if (videoResource == null) {
+                        Logger.w(
+                            "IosPlaybackController",
+                            "Video mode unavailable id=${song.id} mime=${resource.mimeType} client=${resource.clientName}",
+                        )
                         failedVideoResourceIds += videoSong.id
                         return@launch
                     }
-                    videoPositionMap.value = resolvedVideo.positionMap
-                    videoPlaybackResource.value = resource
+                    videoPositionMap.value = resolvedVideo.positionMap ?: resource.musicVideoPositionMap
+                    videoPlaybackResource.value = videoResource
                     failedVideoResourceIds -= videoSong.id
                     isVideoModeActive.value = true
                 } catch (error: CancellationException) {

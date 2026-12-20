@@ -1548,4 +1548,6 @@
     <string name="app_font_reset">フォントをリセット</string>
     <string name="app_font_reset_description">システムフォントを使い、インポートしたフォントを削除します</string>
     <string name="export_logs">ログを書き出す</string>
+    <string name="switch_to_audio">音声に切り替え</string>
+    <string name="switch_to_video">動画に切り替え</string>
 </resources>
