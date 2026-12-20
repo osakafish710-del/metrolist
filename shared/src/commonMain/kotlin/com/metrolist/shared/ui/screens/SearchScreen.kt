@@ -164,6 +164,8 @@ fun SearchScreen(
     searchBarEndPadding: Dp = 0.dp,
     onAlbumPlay: ((AlbumItem) -> Unit)? = null,
     discoveryHeader: @Composable (Modifier) -> Unit = {},
+    // Hibiki's search tab shows only the discovery header until a query is typed.
+    hideContentWhenQueryBlank: Boolean = false,
 ) {
     val query = uiState.query
     val isQuerySubmitted = uiState.isQuerySubmitted
@@ -212,46 +214,48 @@ fun SearchScreen(
                 }
 
                 if (query.isBlank()) {
-                    discoveryHeader(Modifier.weight(1.2f))
+                    discoveryHeader(Modifier.weight(if (hideContentWhenQueryBlank) 1f else 1.2f))
                 }
 
-                SearchContent(
-                    uiState = uiState,
-                    text = text.contentText,
-                    onItemClick = {
-                        dismissKeyboard()
-                        onItemClick(it)
-                    },
-                    onVideoItemClick = {
-                        dismissKeyboard()
-                        onVideoItemClick(it)
-                    },
-                    onItemLongClick = onItemLongClick,
-                    onPlaylistPlay = onPlaylistPlay,
-                    onSongSave = onSongSave,
-                    onHistoryItemClick = {
-                        dismissKeyboard()
-                        onHistoryItemClick(it)
-                    },
-                    onHistoryItemInsert = onHistoryItemInsert,
-                    onClearHistory = onClearHistory,
-                    onFilterSelected = onFilterSelected,
-                    onLoadMore = onLoadMore,
-                    onRetryLoadMore = onRetryLoadMore,
-                    onRemoveHistoryItem = onRemoveHistoryItem,
-                    onRemoveRecentItem = onRemoveRecentItem,
-                    onClearRecentItems = onClearRecentItems,
-                    currentSongId = currentSongId,
-                    isPlaying = isPlaying,
-                    onArtistClick = onArtistClick,
-                    onAlbumClick = onAlbumClick,
-                    onShuffleClick = onShuffleClick,
-                    onMixClick = onMixClick,
-                    itemContainer = itemContainer,
-                    contentPadding = contentPadding,
-                    modifier = Modifier.weight(1f),
-                    onAlbumPlay = onAlbumPlay,
-                )
+                if (!hideContentWhenQueryBlank || query.isNotBlank()) {
+                    SearchContent(
+                        uiState = uiState,
+                        text = text.contentText,
+                        onItemClick = {
+                            dismissKeyboard()
+                            onItemClick(it)
+                        },
+                        onVideoItemClick = {
+                            dismissKeyboard()
+                            onVideoItemClick(it)
+                        },
+                        onItemLongClick = onItemLongClick,
+                        onPlaylistPlay = onPlaylistPlay,
+                        onSongSave = onSongSave,
+                        onHistoryItemClick = {
+                            dismissKeyboard()
+                            onHistoryItemClick(it)
+                        },
+                        onHistoryItemInsert = onHistoryItemInsert,
+                        onClearHistory = onClearHistory,
+                        onFilterSelected = onFilterSelected,
+                        onLoadMore = onLoadMore,
+                        onRetryLoadMore = onRetryLoadMore,
+                        onRemoveHistoryItem = onRemoveHistoryItem,
+                        onRemoveRecentItem = onRemoveRecentItem,
+                        onClearRecentItems = onClearRecentItems,
+                        currentSongId = currentSongId,
+                        isPlaying = isPlaying,
+                        onArtistClick = onArtistClick,
+                        onAlbumClick = onAlbumClick,
+                        onShuffleClick = onShuffleClick,
+                        onMixClick = onMixClick,
+                        itemContainer = itemContainer,
+                        contentPadding = contentPadding,
+                        modifier = Modifier.weight(1f),
+                        onAlbumPlay = onAlbumPlay,
+                    )
+                }
             }
         }
     }

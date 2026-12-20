@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ToggleButtonShapes
 import androidx.compose.runtime.Composable
@@ -89,6 +90,7 @@ import com.metrolist.shared.ui.components.images.AsyncImage
 import com.metrolist.shared.ui.components.lyrics.lyricsContrastScrimAlpha
 import com.metrolist.shared.ui.components.playbackAnimationDelayMillis
 import com.metrolist.shared.ui.components.playbackAnimationOrigin
+import com.metrolist.shared.ui.icons.MetrolistIcons
 import com.metrolist.shared.ui.utils.artworkHorizontalProgressiveBlur
 import com.metrolist.shared.ui.utils.supportsNativeBlur
 import com.metrolist.shared.ui.utils.toImageBitmap
@@ -168,12 +170,11 @@ internal fun LyricsPlayerBackground(
                     )
                 }
             } else {
-                Box(
+                HibikiNoArtworkBackground(
                     modifier =
                         Modifier
                             .fillMaxSize()
-                            .alpha(alpha)
-                            .background(backgroundColor),
+                            .alpha(alpha),
                 )
             }
         }
@@ -181,6 +182,15 @@ internal fun LyricsPlayerBackground(
         PlayerBackgroundStyle.GRADIENT,
         PlayerBackgroundStyle.ANIMATED_GRADIENT,
         -> {
+            if (thumbnailUrl == null) {
+                HibikiNoArtworkBackground(
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .alpha(alpha),
+                )
+                return
+            }
             val stops =
                 rememberAnimatedGradientStops(
                     gradientColorStops = gradientColorStops,
@@ -224,15 +234,51 @@ internal fun LyricsPlayerBackground(
                     isLyricsVisible = true,
                 )
             } else {
-                Box(
+                HibikiNoArtworkBackground(
                     modifier =
                         Modifier
                             .fillMaxSize()
-                            .alpha(alpha)
-                            .background(backgroundColor),
+                            .alpha(alpha),
                 )
             }
         }
+    }
+}
+
+/**
+ * Dark purple backdrop for tracks without artwork (e.g. local files with no
+ * embedded jacket). The player chrome assumes a dark artwork backdrop and
+ * draws white text, so falling back to the light theme surface left the
+ * whole screen white-on-white.
+ */
+@Composable
+internal fun HibikiNoArtworkBackground(modifier: Modifier = Modifier) {
+    Box(
+        modifier =
+            modifier.background(
+                Brush.verticalGradient(
+                    listOf(Color(0xFF4A3480), Color(0xFF241547), Color(0xFF120A26)),
+                ),
+            ),
+    )
+}
+
+/** Purple jacket placeholder with a music note, for tracks without artwork. */
+@Composable
+internal fun HibikiNoArtworkPlaceholder(modifier: Modifier = Modifier) {
+    Box(
+        modifier =
+            modifier.background(
+                Brush.verticalGradient(listOf(Color(0xFF7B5CD6), Color(0xFF3B2A63))),
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = MetrolistIcons.Rounded.MusicNote,
+            contentDescription = null,
+            tint = Color.White.copy(alpha = 0.85f),
+            modifier = Modifier.size(96.dp),
+        )
     }
 }
 

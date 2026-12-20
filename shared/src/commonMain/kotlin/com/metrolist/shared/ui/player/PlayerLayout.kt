@@ -373,7 +373,7 @@ internal fun TabletPlayerContent(
                                 // Beside the queue the row spans the player, so close stays at the start and cast
                                 // at the end like the portrait player instead of pairing up in the middle.
                                 if (compactWidth) Spacer(Modifier.weight(1f))
-                                if (showVideoButton) {
+                                if (showVideoButton && (playerType != PlayerType.MODERN || isTv)) {
                                     if (playerType == PlayerType.CLASSIC) {
                                         VintageAudioVideoModeSwitcher(
                                             songDescription = stringResource(Res.string.song),
@@ -499,7 +499,18 @@ internal fun TabletPlayerContent(
                                             modifier =
                                                 Modifier
                                                     .requiredSize(artworkSize)
-                                                    .clip(RoundedCornerShape(PlayerArtworkCornerRadius)),
+                                                    .clip(RoundedCornerShape(PlayerArtworkCornerRadius))
+                                                    .then(
+                                                        if (hibikiAmazonStyle) {
+                                                            // Zoom past the white bands baked into some thumbnails.
+                                                            Modifier.graphicsLayer {
+                                                                scaleX = HIBIKI_ARTWORK_ZOOM
+                                                                scaleY = HIBIKI_ARTWORK_ZOOM
+                                                            }
+                                                        } else {
+                                                            Modifier
+                                                        },
+                                                    ),
                                             contentScale = ContentScale.Crop,
                                         )
                                         artworkOverlay(
@@ -517,6 +528,13 @@ internal fun TabletPlayerContent(
                                         )
                                     }
                                 }
+                            } else if (currentSong != null && currentSong.displayThumbnail == null) {
+                                HibikiNoArtworkPlaceholder(
+                                    modifier =
+                                        Modifier
+                                            .requiredSize(artworkSize)
+                                            .clip(RoundedCornerShape(PlayerArtworkCornerRadius)),
+                                )
                             }
 
                             Spacer(modifier = Modifier.height(24.dp))
@@ -874,7 +892,8 @@ private fun LandscapePlayerCollapseButton(
             modifier
                 .size(buttonSize)
                 .tvFocusHighlight(CircleShape)
-                .then(if (useLightClassicColors) Modifier else Modifier.playerControlBlend()),
+                // The Hibiki grey circle is black-based; Screen blending would erase it.
+                .then(if (useLightClassicColors || !isClassic) Modifier else Modifier.playerControlBlend()),
     ) {
         Icon(
             imageVector =
@@ -1569,6 +1588,18 @@ internal fun LandscapePlayerContent(
                                             onFullscreenClick = onToggleFullscreen,
                                         )
                                     }
+                                }
+                            } else if (currentSong != null && currentSong.displayThumbnail == null) {
+                                Box(
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    HibikiNoArtworkPlaceholder(
+                                        modifier =
+                                            Modifier
+                                                .requiredSize(artworkSize)
+                                                .clip(RoundedCornerShape(PlayerArtworkCornerRadius)),
+                                    )
                                 }
                             }
                         }
@@ -2313,7 +2344,7 @@ internal fun PlayerActionRow(
  * blurred artwork, dark on a light solid background).
  */
 internal fun hibikiGrayContainerColor(contentColor: Color): Color =
-    if (contentColor.luminance() > 0.5f) Color.Black.copy(alpha = 0.38f) else Color.Black.copy(alpha = 0.08f)
+    if (contentColor.luminance() > 0.5f) Color.Black.copy(alpha = 0.45f) else Color.Black.copy(alpha = 0.08f)
 
 internal fun hibikiGrayContentColor(contentColor: Color): Color = if (contentColor.luminance() > 0.5f) Color.White else contentColor
 
@@ -2338,7 +2369,7 @@ internal fun HibikiLyricsPillButton(
             } else {
                 hibikiGrayContentColor(contentColor)
             },
-        modifier = modifier.playerControlBlend(),
+        modifier = modifier,
     ) {
         Text(
             text = stringResource(Res.string.lyrics),
@@ -2433,7 +2464,7 @@ internal fun HibikiTransportControls(
                     .size(48.dp)
                     .then(
                         if (isShuffleOn) {
-                            Modifier.clip(CircleShape).background(grayContainer).playerControlBlend()
+                            Modifier.clip(CircleShape).background(grayContainer)
                         } else {
                             Modifier
                         },
@@ -2475,7 +2506,6 @@ internal fun HibikiTransportControls(
                 Modifier
                     .size(buttonSize)
                     .focusedPlayerBorder(CircleShape)
-                    .playerControlBlend()
                     .then(
                         if (playPauseFocusRequester != null) {
                             Modifier.focusRequester(playPauseFocusRequester)
@@ -2524,14 +2554,14 @@ internal fun HibikiTransportControls(
                     .size(48.dp)
                     .then(
                         if (repeatMode != 0) {
-                            Modifier.clip(CircleShape).background(grayContainer).playerControlBlend()
+                            Modifier.clip(CircleShape).background(grayContainer)
                         } else {
                             Modifier
                         },
                     ),
         ) {
             Icon(
-                imageVector = if (repeatMode == 1) MetrolistIcons.Rounded.RepeatOne else MetrolistIcons.Rounded.Repeat,
+                imageVector = if (repeatMode == 1) HibikiCurvedRepeatOneIcon else HibikiCurvedRepeatIcon,
                 contentDescription = stringResource(Res.string.repeat),
                 tint = contentColor,
                 modifier = Modifier.size(26.dp),
@@ -2564,6 +2594,41 @@ private val HibikiIosShareIcon: ImageVector by lazy {
         }.build()
 }
 
+/** Zoom that crops the white bands baked into some square thumbnails. */
+internal const val HIBIKI_ARTWORK_ZOOM = 1.14f
+
+/** Curved two-arrow repeat glyph matching the mock, unlike the squared Material repeat. */
+private val HibikiCurvedRepeatIcon: ImageVector by lazy { hibikiCurvedRepeatIcon(one = false) }
+
+private val HibikiCurvedRepeatOneIcon: ImageVector by lazy { hibikiCurvedRepeatIcon(one = true) }
+
+private fun hibikiCurvedRepeatIcon(one: Boolean): ImageVector =
+    ImageVector
+        .Builder(
+            name = if (one) "HibikiCurvedRepeatOne" else "HibikiCurvedRepeat",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f,
+        ).apply {
+            val paths =
+                listOf(
+                    "M5 10.2C5.6 6.8 8.4 4.8 12 4.8c3.2 0 5.8 1.6 7.3 4.1",
+                    "M19.7 5.4 19.4 9.2 15.8 8.4",
+                    "M19 13.8c-.6 3.4-3.4 5.4-7 5.4-3.2 0-5.8-1.6-7.3-4.1",
+                    "M4.3 18.6 4.6 14.8l3.6.8",
+                ) + if (one) listOf("M12 9.6v4.8") else emptyList()
+            paths.forEach { path ->
+                addPath(
+                    pathData = PathParser().parsePathString(path).toNodes(),
+                    stroke = SolidColor(Color.Black),
+                    strokeLineWidth = 1.9f,
+                    strokeLineCap = StrokeCap.Round,
+                    strokeLineJoin = StrokeJoin.Round,
+                )
+            }
+        }.build()
+
 @Composable
 private fun HibikiGrayCircleButton(
     icon: ImageVector,
@@ -2595,8 +2660,7 @@ private fun HibikiGrayCircleButton(
         modifier =
             modifier
                 .size(buttonSize)
-                .focusedPlayerBorder(CircleShape)
-                .playerControlBlend(),
+                .focusedPlayerBorder(CircleShape),
     ) {
         Icon(
             imageVector = icon,
@@ -2639,7 +2703,6 @@ internal fun HibikiBottomActionRow(
                     .size(buttonSize)
                     .clip(CircleShape)
                     .background(hibikiGrayContainerColor(contentColor))
-                    .playerControlBlend()
                     .combinedClickable(
                         hapticFeedbackEnabled = false,
                         onClick = {

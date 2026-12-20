@@ -1498,7 +1498,7 @@ fun PlayerScreen(
             }
             // Phone landscape has no room above the controls, so cast and the audio/video switch move into the player menu.
             val landscapeMenuActions =
-                if (useLandscapeLayout && !isTv && !landscapeQueueVisible) {
+                if ((useLandscapeLayout && !isTv && !landscapeQueueVisible) || hibikiAmazonStyle) {
                     buildList {
                         if (showVideoButton) {
                             add(
@@ -1521,7 +1521,9 @@ fun PlayerScreen(
                                 ),
                             )
                         }
-                        if (!isListenTogetherGuest && platform.supportsCasting && Settings.shared.isPlayerCastButtonVisible) {
+                        if (useLandscapeLayout && !isListenTogetherGuest && platform.supportsCasting &&
+                            Settings.shared.isPlayerCastButtonVisible
+                        ) {
                             add(
                                 PlayerMenuAction(
                                     icon = if (castState.isConnected) MetrolistIcons.Filled.Cast else MetrolistIcons.Outlined.Cast,
@@ -1667,6 +1669,14 @@ fun PlayerScreen(
                                 .background(backgroundColor),
                     )
 
+                    // No jacket (e.g. a local file): the chrome is white-on-dark, so
+                    // paint the dark purple backdrop instead of the light surface.
+                    if (currentSong != null && currentSong.displayThumbnail == null &&
+                        playerBackground != PlayerBackgroundStyle.SOLID
+                    ) {
+                        HibikiNoArtworkBackground(Modifier.fillMaxSize())
+                    }
+
                     if (isPlayerContentVisible && !isFullscreen) {
                         Box(Modifier.fillMaxSize()) {
                             if (playerBackground == PlayerBackgroundStyle.BLURRED_ARTWORK && currentSong?.displayThumbnail != null) {
@@ -1796,6 +1806,7 @@ fun PlayerScreen(
 
                                         if (
                                             !showFullscreenThumbnailBackground &&
+                                            currentSong?.displayThumbnail != null &&
                                             gradientColorStops.isNotEmpty() &&
                                             (
                                                 playerBackground == PlayerBackgroundStyle.GRADIENT ||
@@ -1847,6 +1858,25 @@ fun PlayerScreen(
                                                 }
                                             }
                                         }
+                                    }
+
+                                    // Bright jackets must not wash out the white chrome:
+                                    // keep a dark gradient behind the title and controls.
+                                    if (currentSong?.displayThumbnail != null && !showVideoSurface &&
+                                        !usesCanvasThumbnail && textBackgroundColor.luminance() > 0.5f
+                                    ) {
+                                        Box(
+                                            Modifier
+                                                .fillMaxSize()
+                                                .background(
+                                                    Brush.verticalGradient(
+                                                        0f to Color.Black.copy(alpha = 0.18f),
+                                                        0.35f to Color.Transparent,
+                                                        0.62f to Color.Black.copy(alpha = 0.22f),
+                                                        1f to Color.Black.copy(alpha = 0.42f),
+                                                    ),
+                                                ),
+                                        )
                                     }
 
                                     if (swipesFullscreenBackground && artworkSwipeEnabled) {
@@ -2178,7 +2208,7 @@ fun PlayerScreen(
                                                         )
                                                     }
 
-                                                    if (showVideoButton && playerType != PlayerType.CLASSIC) {
+                                                    if (showVideoButton && playerType != PlayerType.CLASSIC && !hibikiAmazonStyle) {
                                                         ButtonGroup(
                                                             overflowIndicator = { menuState ->
                                                                 ButtonGroupDefaults.OverflowIndicator(menuState)
@@ -2414,9 +2444,9 @@ fun PlayerScreen(
                                                         modifier =
                                                             Modifier
                                                                 .align(Alignment.CenterStart)
-                                                                .size(if (hibikiAmazonStyle) 44.dp else 36.dp)
+                                                                .size(if (hibikiAmazonStyle) 48.dp else 36.dp)
                                                                 .then(
-                                                                    if (useLightClassicActionColors) {
+                                                                    if (useLightClassicActionColors || hibikiAmazonStyle) {
                                                                         Modifier
                                                                     } else {
                                                                         Modifier.playerControlBlend()
@@ -2685,12 +2715,37 @@ fun PlayerScreen(
                                                                     nextUrl = crossfadeNextArtworkUrl,
                                                                     progress = artworkCrossfadeProgress,
                                                                     contentDescription = stringResource(Res.string.album_art),
-                                                                    modifier = Modifier.fillMaxSize(),
+                                                                    modifier =
+                                                                        Modifier.fillMaxSize().then(
+                                                                            if (hibikiAmazonStyle) {
+                                                                                Modifier.graphicsLayer {
+                                                                                    scaleX = HIBIKI_ARTWORK_ZOOM
+                                                                                    scaleY = HIBIKI_ARTWORK_ZOOM
+                                                                                }
+                                                                            } else {
+                                                                                Modifier
+                                                                            },
+                                                                        ),
                                                                     contentScale = ContentScale.Crop,
                                                                 )
                                                                 if (!uiState.isLyricsVisible) artworkOverlay(Modifier.fillMaxSize())
                                                             }
                                                         }
+                                                    } else if (
+                                                        !showVideoSurface &&
+                                                        !usesFullscreenThumbnail &&
+                                                        !usesCanvasThumbnail &&
+                                                        !artworkBesideTitle &&
+                                                        currentSong != null &&
+                                                        currentSong.displayThumbnail == null
+                                                    ) {
+                                                        // Jacket-less track: purple placeholder instead of a blank hole.
+                                                        HibikiNoArtworkPlaceholder(
+                                                            modifier =
+                                                                Modifier
+                                                                    .aspectRatio(1f)
+                                                                    .clip(albumArtShape),
+                                                        )
                                                     }
                                                     if (showVideoSurface || prepareVideoSurface) {
                                                         platform.MusicVideoSurface(

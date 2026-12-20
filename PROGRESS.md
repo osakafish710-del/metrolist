@@ -621,3 +621,63 @@ combined with build #8 / on-device feedback into one next build.
   deprecation in StudyModeOverlay remains). iOS/iosMain type-check still
   only via CI Mac build. Still local only, not pushed; combine with build
   #8 / on-device feedback into one next build.
+
+## Update 2026-12-20: player chrome mock fixes, search tab, Japanese settings (local only)
+
+- Root cause of the missing grey circles/pill on device: Hibiki's black-based
+  containers were drawn inside `playerControlBlend()` (BlendMode.Screen over
+  the blurred backdrop), which erases black. Removed the blend from the
+  collapse button, lyrics pill, play button, bottom action row and
+  shuffle/repeat active backgrounds; grey alpha 0.38 -> 0.45 to match the
+  mock. Share already showed because its background was drawn outside the
+  blend layer.
+- Removed the audio/video switch pill from the Hibiki (MODERN, non-TV)
+  player, portrait and tablet/landscape. Video switching remains available
+  from the player menu ("Switch to video/audio" extra action, now also
+  added for the portrait Hibiki player; cast stays landscape-menu only
+  because the portrait bottom row already has cast).
+- Lyrics pill now reads 歌詞 (values-ja `lyrics` added). Repeat uses a new
+  curved two-arrow glyph (and a "1" variant for repeat-one) instead of the
+  squared Material repeat. Heart was already the thin FavoriteBorder
+  outline, matching the mock; unchanged.
+- Artwork: Hibiki player zooms artwork 1.14x inside its clip (portrait and
+  landscape) to crop the white bands baked into some square thumbnails.
+  Trade-off: artwork without bands loses ~6% at each edge.
+- Search tab: with a blank query only the genre tiles + ranking show
+  (`hideContentWhenQueryBlank` from MobileApp; SearchContent/history/recent
+  below is hidden). Typing or submitting a query shows suggestions/results
+  as before. Other SearchScreen callers unchanged.
+- Settings Japanese: added ~300 values-ja translations covering settings
+  top-level and subpage headings/item names (appearance, player, content,
+  lyrics, privacy, storage, backup, fonts, etc.). Long descriptions, AI
+  translation setup, Discord, Android Auto and devtools strings remain
+  English for now.
+- Verification: ktlint --format clean on all changed Kotlin, git diff
+  --check clean, values-ja XML parses. :shared:compileKotlinDesktop could
+  NOT run: Gradle daemon localhost connection fails in this session
+  (approval shows approved but the client cannot connect; tried
+  --no-daemon and -Dorg.gradle.daemon=false). Compile must pass before
+  push. Not pushed.
+
+## No-artwork player fix (2026-12-20, on top of c1425f6, not pushed)
+
+- Bug: jacket-less local file made the player near-white with white text.
+  Cause: with a non-SOLID background style the player uses the dark-backdrop
+  palette (white chrome) regardless of artwork, but with no thumbnail no
+  blurred backdrop was painted, leaving the light theme surface behind.
+- Fix: `HibikiNoArtworkBackground` (dark purple gradient, mock vibe) painted
+  when the current song has no thumbnail and the style is not SOLID;
+  lyrics background (blurred/liquid/gradient) uses it too instead of the
+  light surface / palette gradient. Jacket slot shows
+  `HibikiNoArtworkPlaceholder` (purple gradient + music note) in portrait,
+  landscape and tablet layouts instead of a blank hole.
+- Bright jackets: a constant dark vertical scrim (0.18 top, clear at 35%,
+  0.42 bottom) now sits over the artwork backdrop when the chrome text is
+  white, excluding video/canvas surfaces.
+- Verification: ktlint --format clean on the three changed files,
+  git diff --check clean. :shared:compileKotlinDesktop still could NOT run:
+  Gradle single-use daemon localhost connection fails every time in this
+  session (approval shows approved). Tried --stop first, GRADLE_OPTS
+  matching org.gradle.jvmargs, -Dorg.gradle.jvmargs=-Xmx512m, HOME=/root,
+  and --offline; all fail at "Could not connect to the Gradle daemon"
+  before any compilation. Compile must pass before push.

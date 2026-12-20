@@ -1342,6 +1342,7 @@ fun MobileApp(
                                     onAlbumPlay = ::playAlbum,
                                     contentPadding = PaddingValues(bottom = playerContentPadding),
                                     modifier = Modifier.fillMaxSize().padding(routePadding),
+                                    hideContentWhenQueryBlank = true,
                                     discoveryHeader = { discoveryModifier ->
                                         HibikiSearchDiscovery(
                                             trending = homeState.trending,
