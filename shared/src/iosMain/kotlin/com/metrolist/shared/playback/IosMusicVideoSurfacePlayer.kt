@@ -17,6 +17,7 @@ import platform.AVFoundation.currentTime
 import platform.AVFoundation.muted
 import platform.AVFoundation.pause
 import platform.AVFoundation.preferredForwardBufferDuration
+import platform.AVFoundation.prerollAtRate
 import platform.AVFoundation.preventsDisplaySleepDuringVideoPlayback
 import platform.AVFoundation.rate
 import platform.AVFoundation.replaceCurrentItemWithPlayerItem
@@ -63,6 +64,12 @@ internal class IosMusicVideoSurfacePlayer(
     private var failureObserver: Any? = null
     private var didFail = false
 
+    // True once preload() has warmed the item near the audio position, so the
+    // first frame can be shown as soon as the layer is ready instead of
+    // waiting for the exact-position seek to land.
+    var preloaded = false
+        private set
+
     init {
         player.muted = true
         player.preventsDisplaySleepDuringVideoPlayback = false
@@ -76,8 +83,9 @@ internal class IosMusicVideoSurfacePlayer(
                 )
             val item = AVPlayerItem(asset = asset)
             // Small forward buffer: first frame sooner and less data used
-            // while the muted surface is only catching up to the audio.
-            item.preferredForwardBufferDuration = 2.0
+            // while the muted surface is only catching up to the audio. A few
+            // seconds also covers the drift between preload refreshes.
+            item.preferredForwardBufferDuration = 4.0
             player.replaceCurrentItemWithPlayerItem(item)
             failureObserver =
                 NSNotificationCenter.defaultCenter.addObserverForName(
@@ -103,6 +111,25 @@ internal class IosMusicVideoSurfacePlayer(
     }
 
     fun attach(): Long = (++surfaceGeneration).also { attachedSurfaceGeneration = it }
+
+    /**
+     * Warm the item near [positionMs] while still in audio mode: load the
+     * asset, seek (paused) to the audio position and preroll, so the first
+     * MV press only has to reveal an already-buffered frame. Called
+     * periodically by the controller on unmetered networks only; each call
+     * downloads just the small forward buffer around the position.
+     */
+    fun preload(positionMs: Long) {
+        if (closed) return
+        setForeground(true)
+        synchronize(positionMs, playing = false, playbackSpeed = 1f, surfaceVisible = true)
+        if (player.currentItem?.status == AVPlayerItemStatusReadyToPlay) {
+            preloaded = true
+            if (seekLifecycle.positionSynchronized && player.rate == 0f) {
+                player.prerollAtRate(1f) { }
+            }
+        }
+    }
 
     fun synchronize(
         positionMs: Long,

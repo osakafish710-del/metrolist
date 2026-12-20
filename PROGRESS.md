@@ -754,3 +754,24 @@ combined with build #8 / on-device feedback into one next build.
   catches visible desync). First-frame poll 250ms -> 100ms.
 - Verification: ktlint --format clean, git diff --check clean. Gradle
   compile not run (daemon localhost issue); device check still needed.
+
+## 2026-12-21 MV first-frame preload
+- Build #15 device check: first MV press still took seconds to show video
+  (returning to audio fine, later presses fast). Cause: only the URL was
+  prefetched, so the first press cold-started asset load, item readiness,
+  seek to the audio position and buffering, and the artwork stayed up
+  until the exact-position seek landed.
+- Fix: on unmetered networks (PlaybackNetworkStateStore: connected and not
+  cellular) the surface player is created during audio playback and
+  preloaded near the audio position (paused seek + preroll, 4s forward
+  buffer), refreshed every 15s (1s polling until first preload lands).
+  Foreground app only. On cellular nothing beyond the URL is fetched, and
+  moving to cellular releases the preloaded player. Back-to-audio restarts
+  the preload so the next press stays warm.
+- First-frame gate: a preloaded player shows its frame as soon as the
+  layer is ready; the exact-position seek lands behind it.
+- Data trade-off: Wi-Fi/unmetered only, ~4s of video per 15s refresh while
+  a song plays in the foreground; no video data on cellular before switch.
+- Verification: ktlint --format clean, git diff --check clean, static
+  audit of the diff. Gradle compile not run (daemon localhost issue);
+  device check still needed.

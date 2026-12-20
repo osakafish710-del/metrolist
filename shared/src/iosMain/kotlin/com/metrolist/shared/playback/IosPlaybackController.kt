@@ -127,6 +127,7 @@ import platform.Foundation.NSNotificationCenter
 import platform.Foundation.NSOperationQueue
 import platform.UIKit.UIApplication
 import platform.UIKit.UIApplicationDidEnterBackgroundNotification
+import platform.UIKit.UIApplicationState
 import platform.UIKit.UIApplicationWillEnterForegroundNotification
 import platform.UIKit.UIApplicationWillTerminateNotification
 import platform.UIKit.UIBackgroundTaskIdentifier
@@ -141,6 +142,8 @@ import kotlin.time.TimeSource
 
 private const val RELATED_SONGS_LIMIT = 20
 private const val SUGGESTION_PREPARE_LEAD_MS = 10_000L
+private const val VIDEO_PRELOAD_REFRESH_MS = 15_000L
+private const val VIDEO_PRELOAD_WARMUP_MS = 1_000L
 
 private class PromotedSuggestion(
     val playbackInstanceId: Long,
@@ -793,12 +796,16 @@ internal class IosPlaybackController(
     private var videoSurfaceHeaders: Map<String, String>? = null
 
     // Video URL resolved ahead of time for the current song so switching to MV
-    // is instant. Only the URL is prefetched; no video data is downloaded
-    // until the user actually switches.
+    // is instant. On unmetered networks the surface player is also created
+    // and preloaded near the audio position (small forward buffer only), so
+    // the first MV press reveals a buffered frame instead of cold-starting
+    // the asset load, seek and buffering. On cellular nothing beyond the
+    // URL is fetched until the user actually switches.
     private var prefetchedVideoSongId: String? = null
     private var prefetchedVideoResource: PlaybackResource? = null
     private var prefetchedVideoPositionMap: CounterpartPositionMap? = null
     private var videoPrefetchJob: Job? = null
+    private var videoPreloadJob: Job? = null
 
     private val coreState =
         combine(baseState, pendingPlayback, playbackError) { base, pending, error ->
@@ -2114,8 +2121,59 @@ internal class IosPlaybackController(
         !isLocal && !isUploaded && !id.startsWith("local_") &&
             (isVideoSong || isPodcast || canSwitchToMusicVideo)
 
+    /**
+     * Keep the MV surface player warm near the audio position while in audio
+     * mode, so the first MV press shows a frame immediately. Unmetered
+     * networks only: on cellular the preloaded player is released and no
+     * video data is downloaded until the user switches. Each refresh seeks
+     * the paused player to the current position, downloading only its small
+     * forward buffer.
+     */
+    private fun startVideoPreload(songId: String) {
+        videoPreloadJob?.cancel()
+        videoPreloadJob =
+            scope.launch(Dispatchers.Main) {
+                while (isActive) {
+                    val resource = prefetchedVideoResource
+                    if (prefetchedVideoSongId != songId || player.currentSong.value?.id != songId ||
+                        resource?.videoUrl == null
+                    ) {
+                        break
+                    }
+                    val network = PlaybackNetworkStateStore.current
+                    val appActive =
+                        UIApplication.sharedApplication.applicationState == UIApplicationState.UIApplicationStateActive
+                    var refreshDelayMs = VIDEO_PRELOAD_REFRESH_MS
+                    if (!isVideoModeActive.value && appActive && network.connected && !network.isCellular &&
+                        Settings.shared.musicVideoPlaybackEnabled && !guestLocked && !castOwnsPlayback
+                    ) {
+                        val url = checkNotNull(resource.videoUrl)
+                        val headers = resource.videoHeaders ?: resource.headers
+                        val rawPositionMs = currentPositionMs()
+                        val targetPositionMs =
+                            prefetchedVideoPositionMap?.mapPosition(rawPositionMs) ?: rawPositionMs
+                        val surface = musicVideoSurfacePlayer(url, headers)
+                        if (surface.failed) {
+                            // Drop the broken player; an MV press recreates it.
+                            releaseMusicVideoSurfacePlayer()
+                            break
+                        }
+                        surface.preload(targetPositionMs)
+                        // Poll quickly until the item is ready and the first
+                        // preload seek has landed, then settle to refreshes.
+                        if (!surface.preloaded) refreshDelayMs = VIDEO_PRELOAD_WARMUP_MS
+                    } else if (!isVideoModeActive.value && network.isCellular) {
+                        // Moved to cellular: stop holding buffered video data.
+                        releaseMusicVideoSurfacePlayer()
+                    }
+                    delay(refreshDelayMs)
+                }
+            }
+    }
+
     private fun prefetchVideoResource(song: SongItem) {
         videoPrefetchJob?.cancel()
+        videoPreloadJob?.cancel()
         prefetchedVideoSongId = null
         prefetchedVideoResource = null
         prefetchedVideoPositionMap = null
@@ -2132,6 +2190,7 @@ internal class IosPlaybackController(
                     prefetchedVideoSongId = song.id
                     prefetchedVideoResource = resolved.first
                     prefetchedVideoPositionMap = resolved.second
+                    startVideoPreload(song.id)
                 } catch (error: CancellationException) {
                     throw error
                 } catch (error: Exception) {
@@ -2222,6 +2281,8 @@ internal class IosPlaybackController(
             isVideoResolving.value = false
             isVideoModeActive.value = false
             videoModeSongId = null
+            // Keep the surface warm for the next MV press (unmetered only).
+            prefetchedVideoSongId?.let { startVideoPreload(it) }
             return
         }
         if (!Settings.shared.musicVideoPlaybackEnabled || guestLocked) {
@@ -2285,6 +2346,7 @@ internal class IosPlaybackController(
         videoPositionMap.value = null
         videoModeSongId = null
         videoPrefetchJob?.cancel()
+        videoPreloadJob?.cancel()
         prefetchedVideoSongId = null
         prefetchedVideoResource = null
         prefetchedVideoPositionMap = null

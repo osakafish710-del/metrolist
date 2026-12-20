@@ -74,7 +74,12 @@ internal actual fun MobileMusicVideoSurface(
         remember(controller, url, videoHeaders) {
             iosController?.musicVideoSurfacePlayer(url, videoHeaders) ?: IosMusicVideoSurfacePlayer(url, videoHeaders)
         }
-    var firstFrameRendered by remember(video) { mutableStateOf(video.ready && video.positionSynchronized) }
+    // A preloaded player already holds a frame near the audio position, so
+    // show it as soon as the layer is ready; the exact-position seek lands
+    // behind it instead of keeping the artwork up for seconds.
+    var firstFrameRendered by remember(video) {
+        mutableStateOf(video.ready && (video.positionSynchronized || video.preloaded))
+    }
     var foreground by remember {
         mutableStateOf(UIApplication.sharedApplication.applicationState == UIApplicationState.UIApplicationStateActive)
     }
@@ -143,7 +148,7 @@ internal actual fun MobileMusicVideoSurface(
                 break
             }
             video.applyPendingSeek()
-            firstFrameRendered = video.ready && video.positionSynchronized
+            firstFrameRendered = video.ready && (video.positionSynchronized || video.preloaded)
             delay(100)
         }
     }
