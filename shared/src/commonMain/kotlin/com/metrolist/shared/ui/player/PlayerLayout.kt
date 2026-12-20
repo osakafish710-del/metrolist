@@ -278,6 +278,7 @@ internal fun TabletPlayerContent(
     val repeatMode = uiState.repeatMode
     val isShuffleOn = uiState.isShuffleOn
     val isTv = LocalIsTv.current
+    val hibikiAmazonStyle = playerType == PlayerType.MODERN && !isTv
     val hapticManager = rememberMetrolistHaptics()
     val platform = LocalPlayerPlatform.current
     val playerConnection = LocalPlayerSession.current
