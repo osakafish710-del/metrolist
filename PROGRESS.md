@@ -739,3 +739,18 @@ combined with build #8 / on-device feedback into one next build.
 - Verification: ktlint --format clean, git diff --check clean, strings XML
   parses. Gradle compile not run (daemon localhost issue); device check
   still needed.
+
+## 2026-12-20 MV/audio switch speed-up
+- User asked for snappier MV <-> audio switching after build #14.
+- Prefetch: on song change, resolve the music-video URL in the background
+  (resolveVideoResource extracted and shared with setVideoMode). Only the
+  URL is resolved; no video data downloads until the user switches.
+  Switching with a prefetched URL activates synchronously; switching while
+  prefetch is in flight joins it instead of resolving twice.
+- Back to audio is instant and keeps the resolved URL plus the paused
+  surface player, so switching to MV again reuses both.
+- Surface player: preferredForwardBufferDuration 2s (faster first frame,
+  less data), seek tolerance 0.75s instead of exact seek (drift check still
+  catches visible desync). First-frame poll 250ms -> 100ms.
+- Verification: ktlint --format clean, git diff --check clean. Gradle
+  compile not run (daemon localhost issue); device check still needed.

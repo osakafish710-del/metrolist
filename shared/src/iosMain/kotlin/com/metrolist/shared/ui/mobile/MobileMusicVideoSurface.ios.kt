@@ -144,7 +144,7 @@ internal actual fun MobileMusicVideoSurface(
             }
             video.applyPendingSeek()
             firstFrameRendered = video.ready && video.positionSynchronized
-            delay(250)
+            delay(100)
         }
     }
 

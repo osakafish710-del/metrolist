@@ -16,6 +16,7 @@ import platform.AVFoundation.currentItem
 import platform.AVFoundation.currentTime
 import platform.AVFoundation.muted
 import platform.AVFoundation.pause
+import platform.AVFoundation.preferredForwardBufferDuration
 import platform.AVFoundation.preventsDisplaySleepDuringVideoPlayback
 import platform.AVFoundation.rate
 import platform.AVFoundation.replaceCurrentItemWithPlayerItem
@@ -74,6 +75,9 @@ internal class IosMusicVideoSurfacePlayer(
                     options = headers.takeIf { it.isNotEmpty() }?.let { mapOf("AVURLAssetHTTPHeaderFieldsKey" to it) },
                 )
             val item = AVPlayerItem(asset = asset)
+            // Small forward buffer: first frame sooner and less data used
+            // while the muted surface is only catching up to the audio.
+            item.preferredForwardBufferDuration = 2.0
             player.replaceCurrentItemWithPlayerItem(item)
             failureObserver =
                 NSNotificationCenter.defaultCenter.addObserverForName(
@@ -187,9 +191,11 @@ internal class IosMusicVideoSurfacePlayer(
         userSeekPending = false
         val currentSeekGeneration = seekLifecycle.beginSeek() ?: return
         val target = CMTimeMakeWithSeconds(targetPositionMs / 1000.0, 600)
-        val zero = CMTimeMakeWithSeconds(0.0, 600)
+        // A tolerant seek lands much faster than an exact one; the drift
+        // check below still catches anything visibly out of sync.
+        val tolerance = CMTimeMakeWithSeconds(SEEK_TOLERANCE_SECONDS, 600)
         val seekStartedAt = TimeSource.Monotonic.markNow()
-        player.seekToTime(target, toleranceBefore = zero, toleranceAfter = zero) { finished ->
+        player.seekToTime(target, toleranceBefore = tolerance, toleranceAfter = tolerance) { finished ->
             if (!seekLifecycle.isCurrentSeek(currentSeekGeneration)) return@seekToTime
             val seekDurationMs = seekStartedAt.elapsedNow().inWholeMilliseconds
             val currentPositionMs = (CMTimeGetSeconds(player.currentTime()) * 1000.0).toLong()
@@ -283,6 +289,7 @@ internal class IosMusicVideoSurfacePlayer(
         const val SEEK_USER_TARGET_CHANGE_TOLERANCE_MS = 1_500L
         const val SEEK_RETRY_COOLDOWN_MS = 2_000L
         const val MAX_SLOW_SEEK_CORRECTIONS = 2
+        const val SEEK_TOLERANCE_SECONDS = 0.75
     }
 
     private fun cancelPendingSeek() {

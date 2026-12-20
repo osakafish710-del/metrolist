@@ -792,6 +792,14 @@ internal class IosPlaybackController(
     private var videoSurfaceUrl: String? = null
     private var videoSurfaceHeaders: Map<String, String>? = null
 
+    // Video URL resolved ahead of time for the current song so switching to MV
+    // is instant. Only the URL is prefetched; no video data is downloaded
+    // until the user actually switches.
+    private var prefetchedVideoSongId: String? = null
+    private var prefetchedVideoResource: PlaybackResource? = null
+    private var prefetchedVideoPositionMap: CounterpartPositionMap? = null
+    private var videoPrefetchJob: Job? = null
+
     private val coreState =
         combine(baseState, pendingPlayback, playbackError) { base, pending, error ->
             base.copy(
@@ -1183,7 +1191,7 @@ internal class IosPlaybackController(
             }
         }
         scope.launch {
-            var observedSongId = player.currentSong.value?.id
+            var observedSongId: String? = null
             player.currentSong.collect { song ->
                 val songId = song?.id
                 if (songId != observedSongId) {
@@ -1193,6 +1201,7 @@ internal class IosPlaybackController(
                     videoModeRequestId++
                     videoModeJob?.cancel()
                     clearVideoMode()
+                    if (song != null) prefetchVideoResource(song)
                 }
             }
         }
@@ -2101,6 +2110,99 @@ internal class IosPlaybackController(
         return checkNotNull(videoSurfacePlayer)
     }
 
+    private fun SongItem.canUseVideoMode(): Boolean =
+        !isLocal && !isUploaded && !id.startsWith("local_") &&
+            (isVideoSong || isPodcast || canSwitchToMusicVideo)
+
+    private fun prefetchVideoResource(song: SongItem) {
+        videoPrefetchJob?.cancel()
+        prefetchedVideoSongId = null
+        prefetchedVideoResource = null
+        prefetchedVideoPositionMap = null
+        if (!Settings.shared.musicVideoPlaybackEnabled || guestLocked || castOwnsPlayback ||
+            controllerPlayback.value != null || !deviceAudioOutputEnabled || !song.canUseVideoMode()
+        ) {
+            return
+        }
+        videoPrefetchJob =
+            scope.launch {
+                try {
+                    val resolved = resolveVideoResource(song) ?: return@launch
+                    if (player.currentSong.value?.id != song.id) return@launch
+                    prefetchedVideoSongId = song.id
+                    prefetchedVideoResource = resolved.first
+                    prefetchedVideoPositionMap = resolved.second
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    Logger.w("IosPlaybackController", "Video prefetch failed id=${song.id} type=${error::class.simpleName}")
+                }
+            }
+    }
+
+    private suspend fun resolveVideoResource(song: SongItem): Pair<PlaybackResource, CounterpartPositionMap?>? {
+        val resolvedVideo =
+            if (song.isVideoSong || song.isPodcast) {
+                MusicVideoResult.Found(song.id)
+            } else {
+                withContext(videoPlaybackDispatcher) { musicVideoResolver.resolveMusicVideo(song) }
+            } as? MusicVideoResult.Found ?: return null
+        if (resolvedVideo.videoId != song.id && resolvedVideo.positionMap == null) return null
+        val videoSong =
+            if (resolvedVideo.videoId == song.id) {
+                song
+            } else {
+                resolvedVideo.targetSong
+                    ?: withContext(videoPlaybackDispatcher) {
+                        videoSongLookup?.invoke(resolvedVideo.videoId)
+                            ?: repository().getSongMetadata(resolvedVideo.videoId)
+                    }
+            } ?: return null
+        // HLS resolves to a muxed stream with no separate videoUrl, which the
+        // check below rejects, so video mode silently never turned on.
+        val hints =
+            videoSong.toContentHints(wantVideo = true).withIosAudioCapabilities(
+                allowHls = false,
+                allowSabr = false,
+                allowBoundedRange = false,
+            )
+        val refreshFailedResource = videoSong.id in failedVideoResourceIds
+        val resource =
+            withContext(videoPlaybackDispatcher) {
+                if (refreshFailedResource) {
+                    resolver.refresh(videoSong.id, hints, iosPlaybackAudioQuality(Settings.shared.audioQuality), videoSong)
+                } else {
+                    resolver.resolve(videoSong.id, hints, iosPlaybackAudioQuality(Settings.shared.audioQuality), videoSong)
+                }
+            }
+        // A muxed progressive/HLS resource carries the picture in its main
+        // URL; the muted surface player can play that directly.
+        val videoResource =
+            when {
+                resource.hasDirectVideo -> {
+                    resource
+                }
+
+                resource.isMuxedProgressive || !resource.isDirectFile -> {
+                    resource.copy(videoUrl = resource.url, videoHeaders = resource.headers)
+                }
+
+                else -> {
+                    null
+                }
+            }
+        if (videoResource == null) {
+            Logger.w(
+                "IosPlaybackController",
+                "Video mode unavailable id=${song.id} mime=${resource.mimeType} client=${resource.clientName}",
+            )
+            failedVideoResourceIds += videoSong.id
+            return null
+        }
+        failedVideoResourceIds -= videoSong.id
+        return videoResource to (resolvedVideo.positionMap ?: resource.musicVideoPositionMap)
+    }
+
     override fun setVideoMode(wantVideo: Boolean) {
         if (castOwnsPlayback || controllerPlayback.value != null || !deviceAudioOutputEnabled) return
         videoModeRequestId++
@@ -2113,87 +2215,58 @@ internal class IosPlaybackController(
             clearVideoMode()
             return
         }
-        if (!wantVideo || !Settings.shared.musicVideoPlaybackEnabled || guestLocked) {
+        if (!wantVideo) {
+            // Back to audio instantly. Keep the resolved URL and the paused
+            // surface player so switching to MV again is just as instant.
+            deferredVideoModeSongId = null
+            isVideoResolving.value = false
+            isVideoModeActive.value = false
+            videoModeSongId = null
+            return
+        }
+        if (!Settings.shared.musicVideoPlaybackEnabled || guestLocked) {
             deferredVideoModeSongId = null
             clearVideoMode()
             return
         }
         val song = player.currentSong.value
-        if (song == null || song.isLocal || song.isUploaded || song.id.startsWith("local_") ||
-            (!song.isVideoSong && !song.isPodcast && !song.canSwitchToMusicVideo)
-        ) {
+        if (song == null || !song.canUseVideoMode()) {
             deferredVideoModeSongId = null
             clearVideoMode()
             return
         }
         deferredVideoModeSongId = null
         videoModeSongId = song.id
+        val prefetched = prefetchedVideoResource
+        if (prefetched != null && prefetchedVideoSongId == song.id) {
+            videoPositionMap.value = prefetchedVideoPositionMap
+            videoPlaybackResource.value = prefetched
+            isVideoModeActive.value = true
+            return
+        }
         isVideoResolving.value = true
+        val inFlightPrefetch = videoPrefetchJob?.takeIf { it.isActive }
         videoModeJob =
             scope.launch {
                 try {
-                    val resolvedVideo =
-                        if (song.isVideoSong || song.isPodcast) {
-                            MusicVideoResult.Found(song.id)
-                        } else {
-                            withContext(videoPlaybackDispatcher) { musicVideoResolver.resolveMusicVideo(song) }
-                        } as? MusicVideoResult.Found ?: return@launch
-                    if (resolvedVideo.videoId != song.id && resolvedVideo.positionMap == null) return@launch
-                    val videoSong =
-                        if (resolvedVideo.videoId == song.id) {
-                            song
-                        } else {
-                            resolvedVideo.targetSong
-                                ?: withContext(videoPlaybackDispatcher) {
-                                    videoSongLookup?.invoke(resolvedVideo.videoId)
-                                        ?: repository().getSongMetadata(resolvedVideo.videoId)
-                                }
-                        } ?: return@launch
-                    // HLS resolves to a muxed stream with no separate videoUrl, which the
-                    // check below rejects, so video mode silently never turned on.
-                    val hints =
-                        videoSong.toContentHints(wantVideo = true).withIosAudioCapabilities(
-                            allowHls = false,
-                            allowSabr = false,
-                            allowBoundedRange = false,
-                        )
-                    val refreshFailedResource = videoSong.id in failedVideoResourceIds
-                    val resource =
-                        withContext(videoPlaybackDispatcher) {
-                            if (refreshFailedResource) {
-                                resolver.refresh(videoSong.id, hints, iosPlaybackAudioQuality(Settings.shared.audioQuality), videoSong)
-                            } else {
-                                resolver.resolve(videoSong.id, hints, iosPlaybackAudioQuality(Settings.shared.audioQuality), videoSong)
-                            }
-                        }
-                    if (requestId != videoModeRequestId || player.currentSong.value?.id != song.id) return@launch
-                    // A muxed progressive/HLS resource carries the picture in its main
-                    // URL; the muted surface player can play that directly.
-                    val videoResource =
-                        when {
-                            resource.hasDirectVideo -> {
-                                resource
-                            }
-
-                            resource.isMuxedProgressive || !resource.isDirectFile -> {
-                                resource.copy(videoUrl = resource.url, videoHeaders = resource.headers)
-                            }
-
-                            else -> {
-                                null
-                            }
-                        }
-                    if (videoResource == null) {
-                        Logger.w(
-                            "IosPlaybackController",
-                            "Video mode unavailable id=${song.id} mime=${resource.mimeType} client=${resource.clientName}",
-                        )
-                        failedVideoResourceIds += videoSong.id
+                    // Reuse the prefetch already running for this song instead
+                    // of resolving a second time.
+                    inFlightPrefetch?.join()
+                    val cached = prefetchedVideoResource
+                    if (cached != null && prefetchedVideoSongId == song.id) {
+                        if (requestId != videoModeRequestId || player.currentSong.value?.id != song.id) return@launch
+                        videoPositionMap.value = prefetchedVideoPositionMap
+                        videoPlaybackResource.value = cached
+                        isVideoModeActive.value = true
                         return@launch
                     }
-                    videoPositionMap.value = resolvedVideo.positionMap ?: resource.musicVideoPositionMap
-                    videoPlaybackResource.value = videoResource
-                    failedVideoResourceIds -= videoSong.id
+                    val resolved = resolveVideoResource(song) ?: return@launch
+                    if (requestId != videoModeRequestId || player.currentSong.value?.id != song.id) return@launch
+                    prefetchedVideoSongId = song.id
+                    prefetchedVideoResource = resolved.first
+                    prefetchedVideoPositionMap = resolved.second
+                    videoPositionMap.value = resolved.second
+                    videoPlaybackResource.value = resolved.first
                     isVideoModeActive.value = true
                 } catch (error: CancellationException) {
                     throw error
@@ -2211,6 +2284,10 @@ internal class IosPlaybackController(
         videoPlaybackResource.value = null
         videoPositionMap.value = null
         videoModeSongId = null
+        videoPrefetchJob?.cancel()
+        prefetchedVideoSongId = null
+        prefetchedVideoResource = null
+        prefetchedVideoPositionMap = null
         releaseMusicVideoSurfacePlayer()
     }
 
