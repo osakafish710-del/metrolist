@@ -67,6 +67,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.requiredWidthIn
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -2618,6 +2619,12 @@ fun PlayerScreen(
                                                     onPrevious = viewModel::previousTrack,
                                                     onNext = viewModel::nextTrack,
                                                     fullscreenSwipeState = activeFullscreenSwipeState,
+                                                    contentAlignment =
+                                                        if (hibikiAmazonStyle && showVideoSurface) {
+                                                            Alignment.TopCenter
+                                                        } else {
+                                                            Alignment.Center
+                                                        },
                                                     modifier =
                                                         Modifier
                                                             .fillMaxWidth()
@@ -2757,7 +2764,14 @@ fun PlayerScreen(
                                                             showPlaceholder = showVideoSurface,
                                                             onFullscreenClick = onToggleFullscreen,
                                                             modifier =
-                                                                Modifier.requiredWidthIn(max = windowWidth),
+                                                                if (hibikiAmazonStyle && showVideoSurface) {
+                                                                    // Edge-to-edge 16:9 video, past the column padding.
+                                                                    Modifier
+                                                                        .requiredWidth(windowWidth)
+                                                                        .aspectRatio(16f / 9f)
+                                                                } else {
+                                                                    Modifier.requiredWidthIn(max = windowWidth)
+                                                                },
                                                         )
                                                     }
                                                 }

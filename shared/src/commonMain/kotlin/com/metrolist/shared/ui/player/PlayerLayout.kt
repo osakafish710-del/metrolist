@@ -329,6 +329,30 @@ internal fun TabletPlayerContent(
         val drawerDirection = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1f else 1f
         val contentHorizontalPadding = if (compactWidth) 0.dp else 32.dp
         val contentMaxWidth = if (uiState.isLyricsVisible && !compactWidth) drawerWidth else 760.dp
+        // Hibiki landscape MV: video fills the whole background, controls overlay it.
+        val hibikiFullscreenVideo = hibikiAmazonStyle && showVideoSurface && !uiState.isLyricsVisible
+
+        if (hibikiFullscreenVideo) {
+            platform.MusicVideoSurface(
+                modifier = Modifier.fillMaxSize(),
+                cornerRadius = 0.dp,
+                fillContainer = true,
+                showControls = true,
+                showPlaceholder = true,
+                onFullscreenClick = onToggleFullscreen,
+            )
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to Color.Black.copy(alpha = 0.25f),
+                            0.5f to Color.Transparent,
+                            1f to Color.Black.copy(alpha = 0.45f),
+                        ),
+                    ),
+            )
+        }
 
         Box(
             modifier =
@@ -520,7 +544,7 @@ internal fun TabletPlayerContent(
                                             Modifier.requiredSize(artworkSize).clip(RoundedCornerShape(PlayerArtworkCornerRadius)),
                                         )
                                     }
-                                    if (showVideoSurface || prepareVideoSurface) {
+                                    if (!hibikiFullscreenVideo && (showVideoSurface || prepareVideoSurface)) {
                                         platform.MusicVideoSurface(
                                             modifier = Modifier.requiredSize(artworkSize),
                                             cornerRadius = PlayerArtworkCornerRadius,
@@ -1140,6 +1164,8 @@ internal fun LandscapePlayerContent(
         val isVintage = playerType == PlayerType.VINTAGE
         // Hibiki's Amazon Music style chrome (grey circles, lyrics pill, bottom action row).
         val hibikiAmazonStyle = playerType == PlayerType.MODERN && !isTv
+        // Hibiki landscape MV: video fills the whole background, controls overlay it.
+        val hibikiFullscreenVideo = hibikiAmazonStyle && showVideoSurface && !uiState.isLyricsVisible
 
         val overflowButton: @Composable () -> Unit = {
             FilledIconButton(
@@ -1417,6 +1443,28 @@ internal fun LandscapePlayerContent(
             }
         }
 
+        if (hibikiFullscreenVideo) {
+            platform.MusicVideoSurface(
+                modifier = Modifier.fillMaxSize(),
+                cornerRadius = 0.dp,
+                fillContainer = true,
+                showControls = true,
+                showPlaceholder = true,
+                onFullscreenClick = onToggleFullscreen,
+            )
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.horizontalGradient(
+                            0f to Color.Transparent,
+                            0.55f to Color.Black.copy(alpha = 0.25f),
+                            1f to Color.Black.copy(alpha = 0.55f),
+                        ),
+                    ),
+            )
+        }
+
         onClose?.let { close ->
             LandscapePlayerCollapseButton(
                 isClassic = isClassic,
@@ -1581,7 +1629,7 @@ internal fun LandscapePlayerContent(
                                             Modifier.requiredSize(artworkSize).clip(RoundedCornerShape(PlayerArtworkCornerRadius)),
                                         )
                                     }
-                                    if (showVideoSurface || prepareVideoSurface) {
+                                    if (!hibikiFullscreenVideo && (showVideoSurface || prepareVideoSurface)) {
                                         platform.MusicVideoSurface(
                                             modifier = Modifier.requiredSize(artworkSize),
                                             cornerRadius = PlayerArtworkCornerRadius,

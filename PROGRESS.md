@@ -807,3 +807,21 @@ combined with build #8 / on-device feedback into one next build.
 - Verification: ktlint --format clean, git diff --check clean, static
   audit of the diff. Gradle compile not run (daemon localhost issue);
   device check still needed.
+
+## 2026-12-21 MV edge-to-edge / landscape fullscreen background
+- User request: MV video to the screen edges. Portrait: video surface
+  is requiredWidth(windowWidth) with 16:9 aspect ratio, top-aligned in
+  the artwork area, extending past the column's 24dp padding; lyrics/MV
+  pills, title and controls stay below as before.
+- Landscape and tablet: when Hibiki style MV is showing (and lyrics
+  are not), the video surface fills the whole player background
+  (aspect-fit, no stretch) with a dark gradient scrim, and the existing
+  controls overlay it. The square artwork-box surface is skipped in
+  that state so only one surface player is composed; preload
+  (prepareVideoSurface) still uses the square box.
+- Verification: ktlint --format clean, git diff --check clean, static
+  audit (hibikiFullscreenVideo defined in both TabletPlayerContent and
+  LandscapePlayerContent; requiredWidth import added to PlayerScreen).
+  Gradle compile not run (daemon localhost issue); device check needed,
+  especially control readability over bright video and portrait
+  edge-to-edge clipping.
