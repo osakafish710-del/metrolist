@@ -22,8 +22,10 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -34,6 +36,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.metrolist.shared.api.HibikiRankings
+import com.metrolist.shared.api.getHibikiRankings
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.charts
 import com.metrolist.shared.generated.resources.genres
@@ -50,6 +54,7 @@ import com.metrolist.shared.generated.resources.hibiki_ranking_global
 import com.metrolist.shared.generated.resources.hibiki_ranking_japan
 import com.metrolist.shared.generated.resources.hibiki_ranking_rising
 import com.metrolist.shared.model.SongItem
+import com.metrolist.shared.state.GlobalYouTubeRepository
 import com.metrolist.shared.ui.components.images.AsyncImage
 import org.jetbrains.compose.resources.stringResource
 
@@ -63,18 +68,10 @@ private data class HibikiGenreTile(
  * The genre tiles and ranking header always render, even before the home
  * feed loads; tapping a tile runs a search for that genre.
  *
- * The three ranking tabs currently share the single chart feed from the
- * home request, which is bound to the configured content region. They
- * cannot be split with the APIs available here: the home chart shelves all
- * carry the same `FEmusic_charts` browse id and differ by content type
- * (songs/albums), not by country, and [com.metrolist.shared.model.HomeSection]
- * has no country field. Real per-country charts need a `FEmusic_charts`
- * browse with `formData.selectedValues` set to the country code (`JP` for
- * Japan and its trending section, `ZZ` for global), but the InnerTube
- * browse call exposed to this module only takes browseId/params/
- * continuation, so that needs an InnerTubeX and repository change first.
- * Until then the tabs intentionally show the same real feed rather than
- * fabricated per-tab data.
+ * Ranking tabs load real per-country charts (Japan daily, global daily,
+ * Japan trending) via [getHibikiRankings]. Until that returns, or if it
+ * fails, the home chart feed is shown as a fallback rather than fabricated
+ * per-tab data.
  */
 @Composable
 fun HibikiSearchDiscovery(
@@ -84,6 +81,11 @@ fun HibikiSearchDiscovery(
     modifier: Modifier = Modifier,
 ) {
     var rankingTab by remember { mutableIntStateOf(0) }
+    var rankings by remember { mutableStateOf<HibikiRankings?>(null) }
+    LaunchedEffect(Unit) {
+        rankings = runCatching { GlobalYouTubeRepository.instance.getHibikiRankings() }.getOrNull()
+    }
+    val rankingSongs = rankings?.forTab(rankingTab)?.takeIf { it.isNotEmpty() } ?: trending
     val tiles =
         listOf(
             HibikiGenreTile(stringResource(Res.string.hibiki_genre_jpop), listOf(Color(0xFFE5487A), Color(0xFF9B3FA0))),
@@ -154,7 +156,7 @@ fun HibikiSearchDiscovery(
                 )
             }
         }
-        if (trending.isEmpty()) {
+        if (rankingSongs.isEmpty()) {
             Text(
                 text = stringResource(Res.string.hibiki_ranking_empty),
                 style = MaterialTheme.typography.bodyMedium,
@@ -162,7 +164,7 @@ fun HibikiSearchDiscovery(
             )
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                trending.take(10).forEachIndexed { index, song ->
+                rankingSongs.take(10).forEachIndexed { index, song ->
                     Row(
                         modifier =
                             Modifier

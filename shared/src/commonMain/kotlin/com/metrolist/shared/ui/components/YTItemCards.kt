@@ -418,7 +418,7 @@ fun SongListItem(
             ListItemTitle(
                 text = effectiveSong.title,
                 style = MaterialTheme.typography.bodyLarge,
-                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
+                fontWeight = FontWeight.Bold,
                 color = contentColor,
                 maxLines = if (!effectiveSong.isPodcast && Settings.shared.multilineSongTitles) 3 else 1,
             )
@@ -706,7 +706,7 @@ fun YTGridItem(
                 text = displayedSong?.title ?: item.displayTitle,
                 color = MaterialTheme.colorScheme.onSurface,
                 style = if (largeText) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Medium,
+                fontWeight = FontWeight.Bold,
                 maxLines = if (item is SongItem && !item.isPodcast && Settings.shared.multilineSongTitles) 3 else 1,
                 softWrap = item is SongItem && !item.isPodcast && Settings.shared.multilineSongTitles,
                 overflow = TextOverflow.Ellipsis,

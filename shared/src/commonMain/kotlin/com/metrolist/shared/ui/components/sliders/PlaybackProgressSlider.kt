@@ -269,7 +269,8 @@ fun PlaybackProgressSlider(
                 }
 
                 else -> {
-                    Canvas(Modifier.fillMaxWidth().height(trackThickness)) {
+                    // Hibiki mock: thin line with a small round thumb.
+                    Canvas(Modifier.fillMaxWidth().height(maxOf(trackThickness, 12.dp))) {
                         val playedX = size.width * state.value
                         val rawBuffered = bufferedFractionProvider().takeIf { it.isFinite() } ?: state.value
                         val bufferedX = size.width * rawBuffered.coerceIn(state.value, 1f)
@@ -286,6 +287,13 @@ fun PlaybackProgressSlider(
                                 )
                             }
                             drawLine(activeColor, Offset(0f, center.y), Offset(playedX, center.y), strokeWidth, StrokeCap.Round)
+                            if (showThumb) {
+                                drawCircle(
+                                    color = if (enabled) colors.thumbColor else colors.disabledThumbColor,
+                                    radius = 6.dp.toPx(),
+                                    center = Offset(playedX, center.y),
+                                )
+                            }
                         }
                     }
                 }

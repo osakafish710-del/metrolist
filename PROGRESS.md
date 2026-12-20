@@ -569,3 +569,55 @@ partial UI fix. On top of 3fe82b5:
   BUILD SUCCESSFUL (7m56s) after fixing StudyModeOverlay BoxWithConstraints
   receiver capture and using the stock Slider (colors only). iOS/iosMain
   type-check still only via CI Mac build.
+
+## Update 2026-12-20: ranking separation + mock details (local only, not pushed)
+
+Done in parallel with CI build #8; intentionally NOT pushed yet so it can be
+combined with build #8 / on-device feedback into one next build.
+
+- Ranking tabs separated with real data. InnerTubeX browse still cannot pass
+  formData, so HibikiCharts.kt posts the FEmusic_charts browse directly
+  (same own-request precedent as YouTubeAiLabel) with
+  formData.selectedValues JP / ZZ, verified live from this VM: JP returns
+  live/rising/daily/top-100 playlists, ZZ returns global daily/top-100.
+  Japan tab = JP daily top music videos playlist, global tab = ZZ daily,
+  rising tab = JP trending songs playlist; songs resolve through the normal
+  repository playlist path (first page, 10 songs). Failure falls back to the
+  home chart feed; no fabricated data.
+- Mock details: card/list titles bold; seek bar default is now the LINEAR
+  thin line (2dp) with a small round thumb drawn in the linear track, and
+  the study-mode seek bar is a 2dp line with a 12dp round thumb. Stock
+  DEFAULT slider remains selectable in settings and untouched.
+- Library: import button + local-files card moved below the filter chips
+  (LibraryContent headerContent slot), matching mock order.
+- Settings root rows: subtitle hidden, icon in a lavender tile with purple
+  tint, semibold title.
+- Reachability audit (code-traced): local import (library card/buttons ->
+  iOS pickers), local playback (local_ resolution), local song menu
+  (edit/artwork/.lrc import/delete wired from iOS host), EQ (Player settings
+  -> EQUALIZER page, added in SharedSettingsScreen), upsampling/bit-perfect/
+  study/font (Settings -> Hibiki page; font also Appearance), backup
+  (Settings -> Backup & restore, iOS page content), app icon (Appearance,
+  host choices from iOS), widgets (iosApp/MetrolistWidget targets present).
+  No hidden feature found; no wiring change needed.
+- Verification: ktlint --format clean on changed Kotlin, git diff --check
+  clean. :shared:compileKotlinDesktop could NOT run in this session: the
+  Gradle daemon localhost connection approval timed out twice, so compile
+  verification is still pending and must pass before push.
+
+## Update 2026-12-20: compile fixes for ranking/study seek bar (local only)
+
+- First :shared:compileKotlinDesktop run after 83d6653 failed with two
+  Hibiki errors: internal chartPlaylists() exposing private-in-file
+  ChartPlaylist, and the study-mode seek bar passing custom thumb/track to
+  the value-based Slider overload, which does not accept them.
+- Fixes: ChartPlaylist is now internal; StudySeekBar uses the SliderState
+  overload (rememberSliderState synced to playback position / drag fraction,
+  same pattern as MetroEqScreen), keeping the mock look: 2dp line track with
+  a 12dp round thumb. No behavior or appearance change intended.
+- Verification: ktlint --format clean on both changed files, git diff
+  --check clean, :shared:compileKotlinDesktop BUILD SUCCESSFUL in 8m 9s
+  (warnings only, none new in the changed lines; pre-existing monthNumber
+  deprecation in StudyModeOverlay remains). iOS/iosMain type-check still
+  only via CI Mac build. Still local only, not pushed; combine with build
+  #8 / on-device feedback into one next build.

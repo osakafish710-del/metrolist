@@ -292,6 +292,8 @@ fun LibraryContent(
     downloadedItems: List<SongItem> = emptyList(),
     downloadedAlbums: List<AlbumItem> = emptyList(),
     downloadedCollectionSongIds: Map<String, List<String>> = emptyMap(),
+    // Rendered full-width right below the filter chips (Hibiki import card).
+    headerContent: (@Composable () -> Unit)? = null,
 ) {
     val currentSongIdState = rememberUpdatedState(currentSongId)
     val isPlayingState = rememberUpdatedState(isPlaying)
@@ -604,6 +606,11 @@ fun LibraryContent(
                                 onFilterChange = onFilterChange,
                                 onGridViewChange = onGridViewChange,
                             )
+                        }
+                        if (headerContent != null) {
+                            item(key = "library_header_content", contentType = "header", span = { GridItemSpan(maxLineSpan) }) {
+                                headerContent()
+                            }
                         }
                         if (onSearchQueryChange != null) {
                             item(key = "library_search", contentType = "search", span = { GridItemSpan(maxLineSpan) }) {

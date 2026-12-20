@@ -33,6 +33,7 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -419,8 +420,12 @@ private fun StudySeekBar(
                 0f
             }
     val seekEnabled = enabled && currentSong != null && durationMs > 0L
+    // Custom thumb/track only exist on the SliderState overload; keep the
+    // state synced to playback position (or the in-progress drag) each frame.
+    val sliderState = rememberSliderState(value = fraction)
+    sliderState.value = fraction
     Slider(
-        value = fraction,
+        state = sliderState,
         onValueChange = { dragFraction = it },
         onValueChangeFinished = {
             dragFraction?.let { onSeek((it.coerceIn(0f, 1f) * durationMs).toLong()) }
@@ -437,6 +442,33 @@ private fun StudySeekBar(
                 disabledInactiveTrackColor = StudyText.copy(alpha = 0.18f),
             ),
         modifier = Modifier.fillMaxWidth(),
+        // Hibiki mock: thin line with a small round thumb.
+        thumb = {
+            Box(
+                Modifier
+                    .size(12.dp)
+                    .clip(CircleShape)
+                    .background(StudyText),
+            )
+        },
+        track = { state ->
+            Box(Modifier.fillMaxWidth().height(12.dp), contentAlignment = Alignment.CenterStart) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(2.dp)
+                        .clip(RoundedCornerShape(1.dp))
+                        .background(StudyText.copy(alpha = 0.30f)),
+                )
+                Box(
+                    Modifier
+                        .fillMaxWidth(state.value.coerceIn(0f, 1f))
+                        .height(2.dp)
+                        .clip(RoundedCornerShape(1.dp))
+                        .background(StudyText.copy(alpha = 0.85f)),
+                )
+            }
+        },
     )
 }
 

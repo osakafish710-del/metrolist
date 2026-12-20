@@ -287,109 +287,6 @@ internal fun MobileLibrary(
     val pullToRefreshState = rememberPullToRefreshState()
     val libraryGridState = rememberLibrarySearchScrollState(searchQuery, rememberLazyGridState())
     Column(modifier = modifier.fillMaxSize()) {
-        // Hibiki mock: a purple import button over a white local-files card
-        // row, always visible at the top instead of buried in auto playlists.
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            val onImport = onImportLocalAudioFiles ?: onImportLocalAudioFolder
-            if (onImport != null) {
-                Surface(
-                    modifier = Modifier.fillMaxWidth().clickable { onImport() },
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                ) {
-                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                MetrolistIcons.Default.Add,
-                                contentDescription = null,
-                                modifier = Modifier.size(20.dp),
-                            )
-                            Text(
-                                text =
-                                    stringResource(
-                                        if (onImportLocalAudioFiles != null) {
-                                            Res.string.import_local_files
-                                        } else {
-                                            Res.string.import_local_folder
-                                        },
-                                    ),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(start = 6.dp),
-                            )
-                        }
-                        Text(
-                            // Format names as in the mock; not translatable copy.
-                            text = "MP3 / FLAC / WAV / M4A",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.75f),
-                            modifier = Modifier.padding(start = 26.dp, top = 2.dp),
-                        )
-                    }
-                }
-            }
-            Surface(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .clickable(enabled = onLocalSongsClick != null) { onLocalSongsClick?.invoke() },
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.settingsRowContainerColor(),
-            ) {
-                Row(
-                    modifier = Modifier.padding(start = 12.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(
-                        modifier =
-                            Modifier
-                                .size(44.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(MaterialTheme.colorScheme.primary),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            MetrolistIcons.Filled.MusicNote,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(24.dp),
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f).padding(start = 12.dp)) {
-                        Text(
-                            text = stringResource(Res.string.local_songs),
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = stringResource(Res.string.library_local_songs),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    if (onImportLocalAudioFiles != null && onImportLocalAudioFolder != null) {
-                        TextButton(onClick = onImportLocalAudioFolder) {
-                            Text(stringResource(Res.string.import_local_folder))
-                        }
-                    } else {
-                        Icon(
-                            MetrolistIcons.Outlined.ChevronRight,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                }
-            }
-        }
         Box(modifier = Modifier.weight(1f)) {
             PullToRefreshBox(
                 isRefreshing = userRefreshing,
@@ -415,6 +312,111 @@ internal fun MobileLibrary(
                     downloadedItems = uiState.downloadedSongs,
                     downloadedAlbums = uiState.downloadedAlbums,
                     downloadedCollectionSongIds = uiState.downloadedCollectionSongIds,
+                    headerContent = {
+                        // Hibiki mock: a purple import button over a white local-files card
+                        // row, below the filter chips as in the mock, instead of buried in auto playlists.
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            val onImport = onImportLocalAudioFiles ?: onImportLocalAudioFolder
+                            if (onImport != null) {
+                                Surface(
+                                    modifier = Modifier.fillMaxWidth().clickable { onImport() },
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = MaterialTheme.colorScheme.primary,
+                                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                                ) {
+                                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(
+                                                MetrolistIcons.Default.Add,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(20.dp),
+                                            )
+                                            Text(
+                                                text =
+                                                    stringResource(
+                                                        if (onImportLocalAudioFiles != null) {
+                                                            Res.string.import_local_files
+                                                        } else {
+                                                            Res.string.import_local_folder
+                                                        },
+                                                    ),
+                                                style = MaterialTheme.typography.titleMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                modifier = Modifier.padding(start = 6.dp),
+                                            )
+                                        }
+                                        Text(
+                                            // Format names as in the mock; not translatable copy.
+                                            text = "MP3 / FLAC / WAV / M4A",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.75f),
+                                            modifier = Modifier.padding(start = 26.dp, top = 2.dp),
+                                        )
+                                    }
+                                }
+                            }
+                            Surface(
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .clickable(enabled = onLocalSongsClick != null) { onLocalSongsClick?.invoke() },
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.settingsRowContainerColor(),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(start = 12.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Box(
+                                        modifier =
+                                            Modifier
+                                                .size(44.dp)
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(MaterialTheme.colorScheme.primary),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            MetrolistIcons.Filled.MusicNote,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onPrimary,
+                                            modifier = Modifier.size(24.dp),
+                                        )
+                                    }
+                                    Column(modifier = Modifier.weight(1f).padding(start = 12.dp)) {
+                                        Text(
+                                            text = stringResource(Res.string.local_songs),
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = stringResource(Res.string.library_local_songs),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    if (onImportLocalAudioFiles != null && onImportLocalAudioFolder != null) {
+                                        TextButton(onClick = onImportLocalAudioFolder) {
+                                            Text(stringResource(Res.string.import_local_folder))
+                                        }
+                                    } else {
+                                        Icon(
+                                            MetrolistIcons.Outlined.ChevronRight,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    },
                     searchQuery = searchQuery,
                     isSearchOpen = isSearchOpen,
                     onSearchQueryChange = { searchQuery = it },

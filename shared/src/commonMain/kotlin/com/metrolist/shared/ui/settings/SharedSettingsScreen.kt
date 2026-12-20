@@ -986,7 +986,7 @@ private fun SettingsRootGroup(
                 registry[pageId]?.let { page ->
                     SettingsNavigationRow(
                         title = page.title,
-                        subtitle = page.subtitle,
+                        subtitle = null,
                         icon = page.icon,
                         customIcon = customPageIcons[pageId],
                         first = index == 0,
@@ -1043,9 +1043,13 @@ internal fun SettingsNavigationRow(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val resolvedIconTint = iconTint ?: MaterialTheme.colorScheme.onSurfaceVariant
+        val resolvedIconTint = iconTint ?: MaterialTheme.colorScheme.primary
         Box(
-            modifier = Modifier.size(iconSize + 8.dp),
+            modifier =
+                Modifier
+                    .size(iconSize + 16.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)),
             contentAlignment = Alignment.Center,
         ) {
             if (customIcon != null) {
@@ -1059,6 +1063,7 @@ internal fun SettingsNavigationRow(
             Text(
                 title,
                 style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.SemiBold,
                 fontSize = titleFontSize,
             )
             subtitle?.let {
