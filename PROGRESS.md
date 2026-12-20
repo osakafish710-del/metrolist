@@ -681,3 +681,25 @@ combined with build #8 / on-device feedback into one next build.
   matching org.gradle.jvmargs, -Dorg.gradle.jvmargs=-Xmx512m, HOME=/root,
   and --offline; all fail at "Could not connect to the Gradle daemon"
   before any compilation. Compile must pass before push.
+
+## 2026-12-20 settings Japanese completion
+
+- User reported English remaining when opening settings pages deeper.
+  Audited every `Res.string` key referenced from ui/settings (common+ios),
+  ui/equalizer (MetroEQ page reachable from settings) and settings enums:
+  1143 keys, 607 missing in values-ja. Translated all 607, including long
+  descriptions, AI translation setup, Discord, Android Auto, Devtools,
+  remote API, integrations (Last.fm/ListenBrainz/teal.fm/Sonosphere),
+  Listen Together, device connect, car lights, import flows and lyrics
+  provider descriptions. Plus 6 keys used by the iOS settings host in
+  MobileApp (storage summary, custom font import/reset, export logs).
+  Total 613 new entries in values-ja/strings.xml; no Kotlin changes.
+- Left in English on purpose: brand/proper names (Discord, OpenRouter,
+  DeepL, Last.fm, Android Auto, MetroEQ, Hibiki, icon variant names are
+  katakana), Discord template tokens ({album.name} etc.), example
+  song/artist/album names in the Discord preview, and format-only strings
+  (%1$sp, %1$s×, \u0025).
+- Verification: XML parses, 1523 entries, no duplicate keys, all 1143
+  settings keys now present in values-ja, format specifiers match base
+  for every settings key, git diff --check clean. Gradle compile not run
+  (daemon localhost issue, and no Kotlin changed; resource-only change).
