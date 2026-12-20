@@ -3,7 +3,6 @@ package com.metrolist.shared.playback
 import com.metrolist.shared.api.artwork.CanvasPlaybackWatchdog
 import kotlinx.cinterop.ExperimentalForeignApi
 import platform.AVFoundation.AVLayerVideoGravityResizeAspect
-import platform.AVFoundation.AVLayerVideoGravityResizeAspectFill
 import platform.AVFoundation.AVPlayer
 import platform.AVFoundation.AVPlayerItem
 import platform.AVFoundation.AVPlayerItemFailedToPlayToEndTimeNotification
@@ -106,7 +105,12 @@ internal class IosMusicVideoSurfacePlayer(
 
     fun setFillContainer(fillContainer: Boolean) {
         if (!closed) {
-            layer.videoGravity = if (fillContainer) AVLayerVideoGravityResizeAspectFill else AVLayerVideoGravityResizeAspect
+            // Hibiki always aspect-fits the MV: the player artwork box is
+            // square, so filling it crops a 16:9 video down to its center
+            // and the picture looks wrong. Letterbox margins stay clear so
+            // the blurred player backdrop shows through instead of bars.
+            layer.videoGravity = AVLayerVideoGravityResizeAspect
+            layer.backgroundColor = null
         }
     }
 

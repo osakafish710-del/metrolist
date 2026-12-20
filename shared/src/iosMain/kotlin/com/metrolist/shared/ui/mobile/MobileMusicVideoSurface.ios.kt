@@ -46,6 +46,7 @@ import platform.UIKit.UIApplication
 import platform.UIKit.UIApplicationDidBecomeActiveNotification
 import platform.UIKit.UIApplicationState
 import platform.UIKit.UIApplicationWillResignActiveNotification
+import platform.UIKit.UIColor
 import platform.UIKit.UIView
 
 @OptIn(ExperimentalForeignApi::class)
@@ -160,6 +161,10 @@ internal actual fun MobileMusicVideoSurface(
                     object : UIView(frame = CGRectMake(0.0, 0.0, 0.0, 0.0)) {
                         init {
                             clipsToBounds = true
+                            // Aspect-fit letterbox margins stay clear so the
+                            // blurred player backdrop fills them.
+                            backgroundColor = UIColor.clearColor
+                            opaque = false
                             layer.addSublayer(video.layer)
                         }
 

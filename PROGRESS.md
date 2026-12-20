@@ -791,3 +791,19 @@ combined with build #8 / on-device feedback into one next build.
 - Verification: ktlint --format clean, git diff --check clean, strings XML
   parses with no duplicate keys in base/ja. Gradle compile not run
   (daemon localhost issue); device check still needed.
+
+## 2026-12-21 MV aspect ratio
+- User report: MV playback aspect ratio was broken. Cause: the player
+  artwork box is square and the iOS surface used
+  AVLayerVideoGravityResizeAspectFill (fillContainer = true from the
+  portrait, landscape and tablet layouts), cropping a 16:9 MV down to
+  its center square.
+- Fix: IosMusicVideoSurfacePlayer always uses
+  AVLayerVideoGravityResizeAspect (aspect fit) regardless of
+  fillContainer, with a clear layer background; the hosting UIView is
+  clear and non-opaque, so letterbox margins show the blurred player
+  backdrop instead of bars. Applies to portrait and landscape since
+  both go through MobileMusicVideoSurface. Fullscreen already fit.
+- Verification: ktlint --format clean, git diff --check clean, static
+  audit of the diff. Gradle compile not run (daemon localhost issue);
+  device check still needed.
