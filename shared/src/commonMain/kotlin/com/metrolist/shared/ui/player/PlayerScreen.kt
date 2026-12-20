@@ -1109,6 +1109,8 @@ fun PlayerScreen(
     val playerType = Settings.shared.playerType
     // Opt-in layout that moves the top bar actions into the bottom controls.
     val playerActionsAtBottom = Settings.shared.playerActionsAtBottom && playerType != PlayerType.CLASSIC
+    // Hibiki's Amazon Music style chrome (grey circles, lyrics pill, bottom action row).
+    val hibikiAmazonStyle = playerType == PlayerType.MODERN && !isTv
     val usesFullscreenThumbnail = playerThumbnailStyle == PlayerThumbnailStyle.FULLSCREEN
     val prefersTallCover = usesFullscreenThumbnail && !isLandscape
     val playbackNetwork by PlaybackNetworkStateStore.state.collectAsState()
@@ -2032,8 +2034,14 @@ fun PlayerScreen(
                                     usesFullscreenThumbnail = showFullscreenThumbnailBackground,
                                     usesCanvasThumbnail = usesCanvasThumbnail,
                                     fullscreenSwipeState = activeFullscreenSwipeState,
-                                    onClose = onClose.takeIf { useTwoPanesOnLargePortrait && screenWidth <= maxHeight },
+                                    onClose =
+                                        onClose.takeIf {
+                                            hibikiAmazonStyle ||
+                                                (useTwoPanesOnLargePortrait && screenWidth <= maxHeight)
+                                        },
                                     overlayControls = landscapeOverlayControls,
+                                    onOpenCast = openCastDialog,
+                                    onShowSongDetails = { showSongDetails = true },
                                 )
                             }
                         } else {
@@ -2095,7 +2103,7 @@ fun PlayerScreen(
                                             horizontalAlignment = Alignment.CenterHorizontally,
                                         ) {
                                             AnimatedVisibility(
-                                                visible = !canvasMinimalUi && !playerActionsAtBottom,
+                                                visible = !canvasMinimalUi && (!playerActionsAtBottom || hibikiAmazonStyle),
                                                 enter = canvasControlsEnter,
                                                 exit = canvasControlsExit,
                                             ) {
@@ -2390,13 +2398,23 @@ fun PlayerScreen(
                                                         shapes = IconButtonDefaults.shapes(shape = CircleShape),
                                                         colors =
                                                             IconButtonDefaults.filledIconButtonColors(
-                                                                containerColor = topActionContainerColor,
-                                                                contentColor = topActionContentColor,
+                                                                containerColor =
+                                                                    if (hibikiAmazonStyle) {
+                                                                        hibikiGrayContainerColor(textBackgroundColor)
+                                                                    } else {
+                                                                        topActionContainerColor
+                                                                    },
+                                                                contentColor =
+                                                                    if (hibikiAmazonStyle) {
+                                                                        hibikiGrayContentColor(textBackgroundColor)
+                                                                    } else {
+                                                                        topActionContentColor
+                                                                    },
                                                             ),
                                                         modifier =
                                                             Modifier
                                                                 .align(Alignment.CenterStart)
-                                                                .size(36.dp)
+                                                                .size(if (hibikiAmazonStyle) 44.dp else 36.dp)
                                                                 .then(
                                                                     if (useLightClassicActionColors) {
                                                                         Modifier
@@ -2417,7 +2435,8 @@ fun PlayerScreen(
                                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                                                         verticalAlignment = Alignment.CenterVertically,
                                                     ) {
-                                                        if (!isTv && !isListenTogetherGuest && platform.supportsCasting &&
+                                                        if (!hibikiAmazonStyle && !isTv && !isListenTogetherGuest &&
+                                                            platform.supportsCasting &&
                                                             Settings.shared.isPlayerCastButtonVisible
                                                         ) {
                                                             FilledIconButton(
@@ -2720,6 +2739,17 @@ fun PlayerScreen(
                                         ),
                                 )
 
+                                if (hibikiAmazonStyle && !canvasMinimalUi) {
+                                    Row(modifier = Modifier.fillMaxWidth()) {
+                                        HibikiLyricsPillButton(
+                                            isActive = uiState.isLyricsVisible,
+                                            onClick = { viewModel.setLyricsVisible(!uiState.isLyricsVisible) },
+                                            contentColor = textBackgroundColor,
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.height(14.dp))
+                                }
+
                                 Row(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically,
@@ -2823,6 +2853,8 @@ fun PlayerScreen(
                                                         style =
                                                             if (usesCanvasThumbnail || compactLyrics) {
                                                                 MaterialTheme.typography.titleMedium
+                                                            } else if (hibikiAmazonStyle) {
+                                                                MaterialTheme.typography.headlineSmall
                                                             } else {
                                                                 MaterialTheme.typography.titleLarge
                                                             },
@@ -2936,6 +2968,16 @@ fun PlayerScreen(
                                                 buttonColor = playerInactiveControlContainerColor(),
                                                 onButtonColor = MaterialTheme.colorScheme.onSecondaryContainer,
                                             )
+                                        } else if (hibikiAmazonStyle && !uiState.isLyricsVisible && !isListenTogetherGuest) {
+                                            HibikiHeartButton(
+                                                isLiked = isLiked,
+                                                onClick = {
+                                                    Logger.d("Haptics", "Trigger PlayerScreen like click liked=$isLiked")
+                                                    hapticManager.toggle(!isLiked)
+                                                    toggleDisplayedLike()
+                                                },
+                                                contentColor = textBackgroundColor,
+                                            )
                                         } else {
                                             PlayerActionRow(
                                                 isLyricsVisible = uiState.isLyricsVisible,
@@ -2986,28 +3028,13 @@ fun PlayerScreen(
                                             isCasting = castState.isConnected,
                                             songId = currentSong?.id,
                                             isLive = uiState.isLive || playbackResource?.isLive == true,
-                                        )
-                                        Box(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            Surface(
-                                                onClick = { showSongDetails = true },
-                                                shape = RoundedCornerShape(4.dp),
-                                                color = Color.Transparent,
-                                                border =
-                                                    BorderStroke(
-                                                        1.dp,
-                                                        MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    ),
-                                            ) {
-                                                Text(
-                                                    text = stringResource(Res.string.hibiki_hd),
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                            centerTimerContent = {
+                                                HibikiHdBadge(
+                                                    onClick = { showSongDetails = true },
+                                                    contentColor = textBackgroundColor,
                                                 )
-                                            }
-                                        }
+                                            },
+                                        )
                                     }
                                 }
 
@@ -3139,47 +3166,90 @@ fun PlayerScreen(
                                                 }
 
                                                 PlayerType.MODERN -> {
-                                                    PlayerPrimaryControls(
-                                                        isPlaying = isPlaying,
-                                                        isLoading = isPlayerLoading && contentActive,
-                                                        showLoadingIndicator = !hasVisibleVideoTransitionIndicator,
-                                                        playText = stringResource(Res.string.play),
-                                                        pauseText = stringResource(Res.string.pause),
-                                                        onSkipPrevious = {
-                                                            Logger.d("Haptics", "Trigger PlayerScreen previous click")
-                                                            hapticManager.perform(HapticEvent.PRESS)
-                                                            viewModel.previous()
-                                                        },
-                                                        onTogglePlay = {
-                                                            Logger.d(
-                                                                "Haptics",
-                                                                "Trigger PlayerScreen play pause click isPlaying=$isPlaying",
-                                                            )
-                                                            viewModel.togglePlayPause()
-                                                        },
-                                                        onSkipNext = {
-                                                            Logger.d("Haptics", "Trigger PlayerScreen next click")
-                                                            hapticManager.perform(HapticEvent.PRESS)
-                                                            viewModel.next()
-                                                        },
-                                                        onLongSkipPrevious = {
-                                                            Logger.d("Haptics", "Trigger PlayerScreen previous long click")
-                                                            hapticManager.perform(HapticEvent.PRESS)
-                                                            viewModel.previousTrack()
-                                                        },
-                                                        onLongSkipNext = {
-                                                            Logger.d("Haptics", "Trigger PlayerScreen next long click")
-                                                            hapticManager.perform(HapticEvent.PRESS)
-                                                            viewModel.nextTrack()
-                                                        },
-                                                        showLabels = true,
-                                                        sideButtonContainerColor = sideButtonContainerColor,
-                                                        sideButtonContentColor = sideButtonContentColor,
-                                                        useRoundedRect = Settings.shared.useRoundedRectPlayButton,
-                                                        modifier = Modifier.fillMaxWidth(),
-                                                        buttonHeight = primaryControlSize,
-                                                        playPauseFocusRequester = playPauseFocusRequester,
-                                                    )
+                                                    if (hibikiAmazonStyle) {
+                                                        HibikiTransportControls(
+                                                            isPlaying = isPlaying,
+                                                            isLoading = isPlayerLoading && contentActive,
+                                                            showLoadingIndicator = !hasVisibleVideoTransitionIndicator,
+                                                            isShuffleOn = isShuffleOn,
+                                                            onToggleShuffle = viewModel::toggleShuffle,
+                                                            repeatMode = repeatMode,
+                                                            onToggleRepeat = viewModel::toggleRepeat,
+                                                            onSkipPrevious = {
+                                                                Logger.d("Haptics", "Trigger PlayerScreen previous click")
+                                                                hapticManager.perform(HapticEvent.PRESS)
+                                                                viewModel.previous()
+                                                            },
+                                                            onTogglePlay = {
+                                                                Logger.d(
+                                                                    "Haptics",
+                                                                    "Trigger PlayerScreen play pause click isPlaying=$isPlaying",
+                                                                )
+                                                                viewModel.togglePlayPause()
+                                                            },
+                                                            onSkipNext = {
+                                                                Logger.d("Haptics", "Trigger PlayerScreen next click")
+                                                                hapticManager.perform(HapticEvent.PRESS)
+                                                                viewModel.next()
+                                                            },
+                                                            onLongSkipPrevious = {
+                                                                Logger.d("Haptics", "Trigger PlayerScreen previous long click")
+                                                                hapticManager.perform(HapticEvent.PRESS)
+                                                                viewModel.previousTrack()
+                                                            },
+                                                            onLongSkipNext = {
+                                                                Logger.d("Haptics", "Trigger PlayerScreen next long click")
+                                                                hapticManager.perform(HapticEvent.PRESS)
+                                                                viewModel.nextTrack()
+                                                            },
+                                                            contentColor = textBackgroundColor,
+                                                            modifier = Modifier.fillMaxWidth(),
+                                                            buttonSize = primaryControlSize,
+                                                            playPauseFocusRequester = playPauseFocusRequester,
+                                                        )
+                                                    } else {
+                                                        PlayerPrimaryControls(
+                                                            isPlaying = isPlaying,
+                                                            isLoading = isPlayerLoading && contentActive,
+                                                            showLoadingIndicator = !hasVisibleVideoTransitionIndicator,
+                                                            playText = stringResource(Res.string.play),
+                                                            pauseText = stringResource(Res.string.pause),
+                                                            onSkipPrevious = {
+                                                                Logger.d("Haptics", "Trigger PlayerScreen previous click")
+                                                                hapticManager.perform(HapticEvent.PRESS)
+                                                                viewModel.previous()
+                                                            },
+                                                            onTogglePlay = {
+                                                                Logger.d(
+                                                                    "Haptics",
+                                                                    "Trigger PlayerScreen play pause click isPlaying=$isPlaying",
+                                                                )
+                                                                viewModel.togglePlayPause()
+                                                            },
+                                                            onSkipNext = {
+                                                                Logger.d("Haptics", "Trigger PlayerScreen next click")
+                                                                hapticManager.perform(HapticEvent.PRESS)
+                                                                viewModel.next()
+                                                            },
+                                                            onLongSkipPrevious = {
+                                                                Logger.d("Haptics", "Trigger PlayerScreen previous long click")
+                                                                hapticManager.perform(HapticEvent.PRESS)
+                                                                viewModel.previousTrack()
+                                                            },
+                                                            onLongSkipNext = {
+                                                                Logger.d("Haptics", "Trigger PlayerScreen next long click")
+                                                                hapticManager.perform(HapticEvent.PRESS)
+                                                                viewModel.nextTrack()
+                                                            },
+                                                            showLabels = true,
+                                                            sideButtonContainerColor = sideButtonContainerColor,
+                                                            sideButtonContentColor = sideButtonContentColor,
+                                                            useRoundedRect = Settings.shared.useRoundedRectPlayButton,
+                                                            modifier = Modifier.fillMaxWidth(),
+                                                            buttonHeight = primaryControlSize,
+                                                            playPauseFocusRequester = playPauseFocusRequester,
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }
@@ -3282,6 +3352,33 @@ fun PlayerScreen(
                                                 iconColor = playerAccentContentColor(),
                                                 labelColor = playerControlContentColor(),
                                                 modifier = Modifier.padding(bottom = navigationBarBottomPadding),
+                                            )
+                                        } else if (hibikiAmazonStyle && !isListenTogetherGuest) {
+                                            HibikiBottomActionRow(
+                                                onShareClick = {
+                                                    Logger.d("Haptics", "Trigger PlayerScreen share click")
+                                                    shareDisplayedSong()
+                                                },
+                                                onAltShareClick = copyDisplayedSongLink,
+                                                onCastClick =
+                                                    if (platform.supportsCasting &&
+                                                        Settings.shared.isPlayerCastButtonVisible
+                                                    ) {
+                                                        { openCastDialog() }
+                                                    } else {
+                                                        null
+                                                    },
+                                                isCasting = castState.isConnected,
+                                                onQueueClick = ::openQueueSheet,
+                                                onMoreClick = { showPlayerMenu = true },
+                                                contentColor = textBackgroundColor,
+                                                modifier =
+                                                    Modifier.padding(
+                                                        start = 24.dp,
+                                                        end = 24.dp,
+                                                        top = 14.dp,
+                                                        bottom = navigationBarBottomPadding + 10.dp,
+                                                    ),
                                             )
                                         } else {
                                             PlayerBottomControls(

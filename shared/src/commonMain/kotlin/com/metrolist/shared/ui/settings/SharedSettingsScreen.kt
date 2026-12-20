@@ -565,7 +565,7 @@ private fun SettingsNavigationPane(
                 state = navigationListState,
                 modifier = Modifier.fillMaxSize().desktopArrowScroll(navigationListState),
                 contentPadding = PaddingValues(bottom = bottomContentPadding),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 registry.rootGroups.filter { it.pages.isNotEmpty() }.forEach { group ->
                     item(group.title) {
@@ -767,7 +767,7 @@ private fun SettingsPageList(
                         Box(
                             Modifier
                                 .padding(horizontal = 16.dp)
-                                .padding(bottom = if (index == group.items.lastIndex) 0.dp else 4.dp),
+                                .padding(bottom = if (index == group.items.lastIndex) 0.dp else 8.dp),
                         ) {
                             SettingsItemRow(
                                 item =
@@ -973,14 +973,14 @@ private fun SettingsRootGroup(
     Column(modifier = Modifier.fillMaxWidth()) {
         Text(
             text = group.title,
-            style = MaterialTheme.typography.titleSmall,
+            style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.primary,
-            fontWeight = FontWeight.Medium,
-            modifier = Modifier.padding(start = 16.dp, end = 32.dp, top = 8.dp, bottom = 12.dp),
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(start = 16.dp, end = 32.dp, top = 8.dp, bottom = 8.dp),
         )
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             group.pages.forEachIndexed { index, pageId ->
                 registry[pageId]?.let { page ->
@@ -1013,28 +1013,34 @@ internal fun SettingsNavigationRow(
     iconTint: Color? = null,
     titleFontSize: TextUnit = TextUnit.Unspecified,
     trailingContent: (@Composable () -> Unit)? = {
-        Icon(MetrolistIcons.Outlined.ChevronRight, null, tint = iconTint ?: MaterialTheme.colorScheme.onSurfaceVariant)
+        Icon(
+            MetrolistIcons.Outlined.ChevronRight,
+            null,
+            tint = iconTint ?: MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp),
+        )
     },
     focusModifier: @Composable (Shape) -> Modifier = { Modifier },
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
-    val shape = segmentedGroupShape(first, last, pressed)
+    // Hibiki mock: every row is its own card, so inner corners match outer.
+    val shape = segmentedGroupShape(first, last, pressed, outer = 16.dp, inner = 16.dp)
     val containerColor by animateColorAsState(
-        if (pressed) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.surfaceContainer,
+        MaterialTheme.colorScheme.settingsRowContainerColor(pressed),
         label = "settingsRootRow",
     )
     Row(
         modifier =
             modifier
                 .fillMaxWidth()
-                .heightIn(min = 72.dp)
+                .heightIn(min = 64.dp)
                 .then(focusModifier(shape))
                 .clip(shape)
                 .background(containerColor)
                 .focusOutline(shape)
                 .clickable(interactionSource = interactionSource, indication = ripple(), onClick = onClick)
-                .padding(horizontal = 16.dp, vertical = 16.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val resolvedIconTint = iconTint ?: MaterialTheme.colorScheme.onSurfaceVariant
@@ -1082,14 +1088,14 @@ internal fun SettingsItemGroup(
     Column(modifier = Modifier.fillMaxWidth().alpha(if (group.enabled) 1f else 0.6f)) {
         if (showHeading && group.title.isNotBlank()) {
             Column(
-                modifier = Modifier.padding(start = horizontalPadding, end = horizontalPadding * 2, bottom = 12.dp),
+                modifier = Modifier.padding(start = horizontalPadding, end = horizontalPadding * 2, bottom = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Text(
                     text = group.title,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.Medium,
+                    fontWeight = FontWeight.Bold,
                     modifier = Modifier.semantics { heading() },
                 )
                 group.description?.let {
@@ -1103,7 +1109,7 @@ internal fun SettingsItemGroup(
         }
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = horizontalPadding),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             group.items.forEachIndexed { index, item ->
                 SettingsItemRow(
@@ -1152,7 +1158,7 @@ private fun SettingsItemRow(
     if (item.control == SettingsControl.CUSTOM) {
         Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = connectedShape(first, last, outer = 20.dp, inner = 5.dp),
+            shape = connectedShape(first, last, outer = 16.dp, inner = 16.dp),
             color = MaterialTheme.colorScheme.settingsRowContainerColor(),
         ) {
             Box(Modifier.alpha(if (item.enabled) 1f else 0.38f)) {
@@ -1163,7 +1169,8 @@ private fun SettingsItemRow(
     }
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
-    val shape = segmentedGroupShape(first, last, pressed)
+    // Hibiki mock: every row is its own card, so inner corners match outer.
+    val shape = segmentedGroupShape(first, last, pressed, outer = 16.dp, inner = 16.dp)
     val background by animateColorAsState(
         targetValue =
             if (highlighted) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.settingsRowContainerColor(pressed),
@@ -1178,7 +1185,7 @@ private fun SettingsItemRow(
         label = "settingsItemDescription",
     )
     val valueColor by animateColorAsState(
-        if (highlighted) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.primary,
+        if (highlighted) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
         label = "settingsItemValue",
     )
     val bringIntoViewRequester = remember { BringIntoViewRequester() }
@@ -1197,7 +1204,7 @@ private fun SettingsItemRow(
                 Modifier
                     .bringIntoViewRequester(bringIntoViewRequester)
                     .fillMaxWidth()
-                    .heightIn(min = 72.dp)
+                    .heightIn(min = 60.dp)
                     .clip(shape)
                     .background(background)
                     .focusOutline(shape)
@@ -1228,10 +1235,10 @@ private fun SettingsItemRow(
                                     },
                             )
                         },
-                    ).padding(horizontal = 16.dp, vertical = 16.dp),
+                    ).padding(horizontal = 20.dp, vertical = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         item.title,
@@ -1288,6 +1295,7 @@ private fun SettingsItemRow(
                             },
                         contentDescription = null,
                         tint = descriptionColor.copy(alpha = if (item.enabled) 1f else 0.38f),
+                        modifier = Modifier.size(20.dp),
                     )
                 }
 
@@ -1302,7 +1310,12 @@ private fun SettingsItemRow(
                         )
                         Spacer(Modifier.width(8.dp))
                     }
-                    Icon(MetrolistIcons.Outlined.ChevronRight, null, tint = descriptionColor)
+                    Icon(
+                        MetrolistIcons.Outlined.ChevronRight,
+                        null,
+                        tint = descriptionColor,
+                        modifier = Modifier.size(20.dp),
+                    )
                 }
 
                 SettingsControl.ACTION -> {
@@ -1355,7 +1368,7 @@ private fun NavigationPaneItem(
             Modifier
                 .fillMaxWidth()
                 .heightIn(min = 64.dp)
-                .clip(connectedShape(first, last, outer = 20.dp, inner = 5.dp))
+                .clip(connectedShape(first, last, outer = 16.dp, inner = 16.dp))
                 .background(background)
                 .selectable(selected = selected, role = Role.Tab, onClick = onClick)
                 .padding(horizontal = 16.dp, vertical = 12.dp),

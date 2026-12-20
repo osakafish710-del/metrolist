@@ -95,6 +95,8 @@ if [[ "$mode" == "ipa" ]]; then
     ENABLE_DEBUG_DYLIB=NO \
     ARCHS=arm64 \
     COMPILER_INDEX_STORE_ENABLE=NO \
+    ENABLE_PREVIEWS=NO \
+    CLANG_ENABLE_MODULE_DEBUGGING=NO \
     MARKETING_VERSION="$marketing_version" \
     CURRENT_PROJECT_VERSION="$build_version"
   app_bundle=$(find "$archive_path/Products/Applications" -name "*.app" -type d | head -n 1)
@@ -162,7 +164,7 @@ if [[ "$mode" == "ipa" ]]; then
   mkdir -p "$payload_dir"
   cp -R "$app_bundle" "$payload_dir/"
   
-  (cd "$build_dir" && zip -qr "$dist_dir/Metrolist.ipa" Payload)
+  (cd "$build_dir" && zip -1 -qr "$dist_dir/Metrolist.ipa" Payload)
   unzip -tq "$dist_dir/Metrolist.ipa"
   echo "IPA package created: $dist_dir/Metrolist.ipa"
   echo "You can install this IPA using AltStore, SideStore, TrollStore, or Sideloadly."

@@ -6067,6 +6067,15 @@
     <string name="hibiki_study_mode_description">Keep the screen on with a large clock and artwork. Tap the dim button to hide the screen contents.</string>
     <string name="hibiki_study_dim">Dim screen</string>
     <string name="hibiki_study_show">Show screen</string>
+    <!-- Translators: %1$d is the month number, %2$d is the day of the month, %3$s is the short weekday name. -->
+    <string name="hibiki_study_date">%1$d/%2$d (%3$s)</string>
+    <string name="hibiki_weekday_mon">Mon</string>
+    <string name="hibiki_weekday_tue">Tue</string>
+    <string name="hibiki_weekday_wed">Wed</string>
+    <string name="hibiki_weekday_thu">Thu</string>
+    <string name="hibiki_weekday_fri">Fri</string>
+    <string name="hibiki_weekday_sat">Sat</string>
+    <string name="hibiki_weekday_sun">Sun</string>
     <string name="hibiki_upsampling">Upsampling</string>
     <string name="hibiki_upsampling_description">Resample local playback output. Streaming paths that fall back to system playback may bypass this.</string>
     <string name="hibiki_upsampling_off">Off</string>
@@ -6079,4 +6088,14 @@
     <string name="hibiki_font_system">Standard</string>
     <string name="hibiki_font_rounded">Rounded (M PLUS Rounded 1c)</string>
     <string name="hibiki_font_mincho">Mincho (Shippori Mincho)</string>
+    <string name="hibiki_settings_subtitle">Study mode, upsampling, font, bit-perfect</string>
+    <string name="hibiki_genre_jpop">J-POP</string>
+    <string name="hibiki_genre_rock">Rock</string>
+    <string name="hibiki_genre_anime">Anime</string>
+    <string name="hibiki_genre_hiphop">Hip-hop</string>
+    <string name="hibiki_genre_jazz">Jazz</string>
+    <string name="hibiki_genre_classical">Classical</string>
+    <string name="hibiki_genre_edm">EDM</string>
+    <string name="hibiki_genre_western">Western music</string>
+    <string name="hibiki_ranking_empty">Ranking is loading or unavailable right now.</string>
 </resources>

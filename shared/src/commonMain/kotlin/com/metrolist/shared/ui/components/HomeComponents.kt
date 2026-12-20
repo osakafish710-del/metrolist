@@ -24,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -38,6 +39,19 @@ import com.metrolist.shared.ui.icons.MetrolistIcons
 import com.metrolist.shared.ui.utils.artistArtworkShape
 import org.jetbrains.compose.resources.stringResource
 
+// Saturated fills from the Hibiki mock's genre cards; the title picks one so a shelf reads as a set of colours.
+private val GenreCardColors =
+    listOf(
+        Color(0xFFC93A68),
+        Color(0xFF34344A),
+        Color(0xFFD96C27),
+        Color(0xFF177E7E),
+        Color(0xFF9A6B23),
+        Color(0xFF7B5CD6),
+        Color(0xFF2F7FC4),
+        Color(0xFF2E8B62),
+    )
+
 @Composable
 fun GenreCard(
     title: String,
@@ -47,10 +61,9 @@ fun GenreCard(
 ) {
     Surface(
         onClick = onClick,
-        modifier = modifier.height(52.dp),
+        modifier = modifier.height(64.dp),
         shape = shape,
-        color = MaterialTheme.colorScheme.secondaryContainer,
-        tonalElevation = 1.dp,
+        color = GenreCardColors[(title.hashCode() and Int.MAX_VALUE) % GenreCardColors.size],
     ) {
         Box(
             modifier = Modifier.fillMaxSize(),
@@ -58,9 +71,10 @@ fun GenreCard(
         ) {
             Text(
                 text = title,
-                modifier = Modifier.padding(horizontal = 13.dp),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Medium,
+                modifier = Modifier.padding(horizontal = 16.dp),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = Color.White,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -86,7 +100,7 @@ fun SectionTitle(
     isWide: Boolean = false,
 ) {
     val titleStyle = if (isWide) MaterialTheme.typography.headlineMediumEmphasized else MaterialTheme.typography.headlineSmallEmphasized
-    val rowHeight = if (isWide || label != null) 60.dp else 50.dp
+    val rowHeight = if (isWide || label != null) 56.dp else 44.dp
 
     Row(
         modifier =
@@ -114,7 +128,7 @@ fun SectionTitle(
                     Modifier
                         .size(48.dp)
                         .clip(
-                            if (isArtistEndpoint) artistArtworkShape(artworkSeed) else RoundedCornerShape(4.dp),
+                            if (isArtistEndpoint) artistArtworkShape(artworkSeed) else RoundedCornerShape(12.dp),
                         ),
                 contentScale = ContentScale.Crop,
             )
@@ -129,16 +143,17 @@ fun SectionTitle(
                     fontWeight = FontWeight.Medium,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
 
             Text(
                 text = title,
                 style = titleStyle,
+                fontWeight = FontWeight.Bold,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                color = MaterialTheme.colorScheme.primary,
+                color = MaterialTheme.colorScheme.onSurface,
             )
         }
 
@@ -198,7 +213,7 @@ private fun SectionActionButton(
                 Icon(
                     imageVector = icon,
                     contentDescription = contentDescription,
-                    tint = MaterialTheme.colorScheme.onPrimary,
+                    tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(iconSize),
                 )
             }
@@ -207,7 +222,7 @@ private fun SectionActionButton(
             Surface(
                 modifier = surfaceSize,
                 shape = RoundedCornerShape(100.dp),
-                color = MaterialTheme.colorScheme.primary,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
                 onClick = onClick,
                 content = content,
             )
@@ -215,7 +230,7 @@ private fun SectionActionButton(
             Surface(
                 modifier = surfaceSize,
                 shape = RoundedCornerShape(100.dp),
-                color = MaterialTheme.colorScheme.primary,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
                 content = content,
             )
         }

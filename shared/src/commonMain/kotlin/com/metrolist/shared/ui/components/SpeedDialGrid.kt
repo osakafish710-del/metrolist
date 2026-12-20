@@ -478,7 +478,7 @@ fun SpeedDialGridItem(
     val displayItem = if (item is PlaylistItem) localizedBuiltinPlaylist(item) else item
     val multilineSongTitle = item is SongItem && !item.isPodcast && Settings.shared.multilineSongTitles
     var captionHeightPx by remember { mutableIntStateOf(0) }
-    val shape = RoundedCornerShape(uiEnhanced(ThumbnailCornerRadius, 12.dp))
+    val shape = RoundedCornerShape(uiEnhanced(ThumbnailCornerRadius, 16.dp))
     val artworkShape =
         when (item) {
             is ArtistItem -> artistArtworkShape(item.id)

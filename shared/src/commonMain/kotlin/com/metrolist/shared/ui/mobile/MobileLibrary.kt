@@ -5,6 +5,7 @@
 package com.metrolist.shared.ui.mobile
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -32,6 +34,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -51,9 +54,11 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.metrolist.shared.constants.ThumbnailCornerRadius
 import com.metrolist.shared.db.MusicDatabase
 import com.metrolist.shared.db.collectionPlayCounts
 import com.metrolist.shared.db.entities.CachedAudioEntity
@@ -69,7 +74,11 @@ import com.metrolist.shared.generated.resources.cancel
 import com.metrolist.shared.generated.resources.delete
 import com.metrolist.shared.generated.resources.error
 import com.metrolist.shared.generated.resources.hide_from_library_local
+import com.metrolist.shared.generated.resources.import_local_files
+import com.metrolist.shared.generated.resources.import_local_folder
 import com.metrolist.shared.generated.resources.library_empty
+import com.metrolist.shared.generated.resources.library_local_songs
+import com.metrolist.shared.generated.resources.local_songs
 import com.metrolist.shared.generated.resources.more_options
 import com.metrolist.shared.generated.resources.new_playlist
 import com.metrolist.shared.generated.resources.play
@@ -152,6 +161,7 @@ import com.metrolist.shared.ui.screens.playlistOrderControlsText
 import com.metrolist.shared.ui.screens.rememberLibrarySearchScrollState
 import com.metrolist.shared.ui.screens.rememberSongOrder
 import com.metrolist.shared.ui.selection.rememberSelectionState
+import com.metrolist.shared.ui.settings.settingsRowContainerColor
 import com.metrolist.shared.ui.theme.MdSpacing
 import com.metrolist.shared.viewmodels.LibraryViewModel
 import kotlinx.coroutines.CancellationException
@@ -189,6 +199,9 @@ internal fun MobileLibrary(
     onCreatePlaylist: (() -> Unit)? = null,
     onPlayAlbum: ((AlbumItem) -> Unit)? = null,
     bottomContentPadding: Dp = 0.dp,
+    onImportLocalAudioFiles: (() -> Unit)? = null,
+    onImportLocalAudioFolder: (() -> Unit)? = null,
+    onLocalSongsClick: (() -> Unit)? = null,
 ) {
     val playbackState by remember(playbackController) {
         playbackController.listState
@@ -273,138 +286,261 @@ internal fun MobileLibrary(
     }
     val pullToRefreshState = rememberPullToRefreshState()
     val libraryGridState = rememberLibrarySearchScrollState(searchQuery, rememberLazyGridState())
-    Box(modifier = modifier.fillMaxSize()) {
-        PullToRefreshBox(
-            isRefreshing = userRefreshing,
-            onRefresh = {
-                userRefreshing = true
-                if (!isLoadingNow) viewModel.refresh()
-            },
-            state = pullToRefreshState,
-            indicator = {
-                RefreshIndicator(
-                    state = pullToRefreshState,
-                    isRefreshing = userRefreshing,
-                    modifier = Modifier.align(Alignment.TopCenter),
-                )
-            },
-            modifier = Modifier.fillMaxSize(),
+    Column(modifier = modifier.fillMaxSize()) {
+        // Hibiki mock: a purple import button over a white local-files card
+        // row, always visible at the top instead of buried in auto playlists.
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            LibraryContent(
-                presentation = viewModel.presentation,
-                text = libraryContentText(),
-                items = uiState.items,
-                albumItems = uiState.albums,
-                downloadedItems = uiState.downloadedSongs,
-                downloadedAlbums = uiState.downloadedAlbums,
-                downloadedCollectionSongIds = uiState.downloadedCollectionSongIds,
-                searchQuery = searchQuery,
-                isSearchOpen = isSearchOpen,
-                onSearchQueryChange = { searchQuery = it },
-                onSearchToggle = {
-                    isSearchOpen = !isSearchOpen
-                    if (!isSearchOpen) searchQuery = ""
-                },
-                contentMatchedSongs = contentMatchedSongs,
-                contentSearchHasMore = contentSearchHasMore,
-                onLoadMoreContentMatches = viewModel::loadMoreContentMatches,
-                onSearchDescendingChange = viewModel::setSearchDescending,
-                autoPlaylists = autoPlaylists,
-                hiddenItemKeys = hiddenItemKeys,
-                isLoading = uiState.isLoading,
-                isGridView = isGridView,
-                selectedFilter = selectedFilter,
-                manualOrder = manualOrder,
-                topPadding = MdSpacing.xs + MdSpacing.xxs,
-                bottomPadding = bottomContentPadding,
-                onFilterChange = { filter ->
-                    selectedFilter = filter
-                    Settings.shared.libraryFilter =
-                        when (filter) {
-                            null -> LibraryFilterType.ALL
-                            LibraryFilter.TRACKS -> LibraryFilterType.TRACKS
-                            LibraryFilter.PLAYLISTS -> LibraryFilterType.PLAYLISTS
-                            LibraryFilter.ARTISTS -> LibraryFilterType.ARTISTS
-                            LibraryFilter.ALBUMS -> LibraryFilterType.ALBUMS
-                            LibraryFilter.PODCASTS -> LibraryFilterType.PODCASTS
-                            LibraryFilter.DOWNLOADED -> LibraryFilterType.DOWNLOADED
-                            LibraryFilter.LIKED -> LibraryFilterType.LIKED
-                        }
-                },
-                onGridViewChange = {
-                    Settings.shared.setLibraryGridView(gridFilter, it)
-                },
-                onManualOrderChange = {
-                    manualOrder = it
-                    Settings.shared.libraryManualOrder = it
-                },
-                onItemClick = onItemClick,
-                onPlaySongs = { songs, index -> playbackController.playQueue(songs, index) },
-                currentSongId = playbackState.currentSongId,
-                isPlaying = playbackState.isPlaying,
-                onAutoPlaylistClick = { type ->
-                    autoPlaylists.firstOrNull { it.type == type }?.let { onAutoPlaylistClick(type, it.title) }
-                },
-                itemContainer = { hiddenItem, ytItem, isGridView, onClick, content ->
-                    var autoMenuExpanded by remember { mutableStateOf(false) }
-                    val onMenuClick: (() -> Unit)? =
-                        if (ytItem == null) {
-                            { autoMenuExpanded = true }
-                        } else {
-                            onItemLongClick?.let { callback -> { callback(ytItem) } }
-                        }
-                    val libraryItemContent: @Composable () -> Unit = {
-                        Box {
-                            LibraryItemContainer(
-                                isGridView = isGridView,
-                                onMenuClick = onMenuClick,
-                                modifier = Modifier.combinedClickable(onClick = onClick, onLongClick = onMenuClick),
-                                content = content,
+            val onImport = onImportLocalAudioFiles ?: onImportLocalAudioFolder
+            if (onImport != null) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth().clickable { onImport() },
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                ) {
+                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                MetrolistIcons.Default.Add,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
                             )
-                            DropdownMenuPopup(expanded = autoMenuExpanded, onDismissRequest = { autoMenuExpanded = false }) {
-                                val builtin = BuiltinPlaylist.fromId("auto:${hiddenItem.id}")
-                                val menuItemCount = if (builtin == null) 1 else 2
-                                DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 1)) {
-                                    builtin?.let { builtin ->
-                                        val playlist = builtin.playlist(stringResource(builtin.title))
-                                        SpeedDialPinMenuItem(playlist, database, count = menuItemCount) { autoMenuExpanded = false }
-                                    }
-                                    DropdownMenuItem(
-                                        text = { Text(stringResource(Res.string.hide_from_library_local)) },
-                                        shape = groupedMenuItemShapes(menuItemCount - 1, menuItemCount).shape,
-                                        onClick = {
-                                            HiddenLibraryItems.hide(hiddenItem)
-                                            autoMenuExpanded = false
+                            Text(
+                                text =
+                                    stringResource(
+                                        if (onImportLocalAudioFiles != null) {
+                                            Res.string.import_local_files
+                                        } else {
+                                            Res.string.import_local_folder
                                         },
-                                    )
+                                    ),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(start = 6.dp),
+                            )
+                        }
+                        Text(
+                            // Format names as in the mock; not translatable copy.
+                            text = "MP3 / FLAC / WAV / M4A",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.75f),
+                            modifier = Modifier.padding(start = 26.dp, top = 2.dp),
+                        )
+                    }
+                }
+            }
+            Surface(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable(enabled = onLocalSongsClick != null) { onLocalSongsClick?.invoke() },
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.settingsRowContainerColor(),
+            ) {
+                Row(
+                    modifier = Modifier.padding(start = 12.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier =
+                            Modifier
+                                .size(44.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(MaterialTheme.colorScheme.primary),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            MetrolistIcons.Filled.MusicNote,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f).padding(start = 12.dp)) {
+                        Text(
+                            text = stringResource(Res.string.local_songs),
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = stringResource(Res.string.library_local_songs),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (onImportLocalAudioFiles != null && onImportLocalAudioFolder != null) {
+                        TextButton(onClick = onImportLocalAudioFolder) {
+                            Text(stringResource(Res.string.import_local_folder))
+                        }
+                    } else {
+                        Icon(
+                            MetrolistIcons.Outlined.ChevronRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+            }
+        }
+        Box(modifier = Modifier.weight(1f)) {
+            PullToRefreshBox(
+                isRefreshing = userRefreshing,
+                onRefresh = {
+                    userRefreshing = true
+                    if (!isLoadingNow) viewModel.refresh()
+                },
+                state = pullToRefreshState,
+                indicator = {
+                    RefreshIndicator(
+                        state = pullToRefreshState,
+                        isRefreshing = userRefreshing,
+                        modifier = Modifier.align(Alignment.TopCenter),
+                    )
+                },
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                LibraryContent(
+                    presentation = viewModel.presentation,
+                    text = libraryContentText(),
+                    items = uiState.items,
+                    albumItems = uiState.albums,
+                    downloadedItems = uiState.downloadedSongs,
+                    downloadedAlbums = uiState.downloadedAlbums,
+                    downloadedCollectionSongIds = uiState.downloadedCollectionSongIds,
+                    searchQuery = searchQuery,
+                    isSearchOpen = isSearchOpen,
+                    onSearchQueryChange = { searchQuery = it },
+                    onSearchToggle = {
+                        isSearchOpen = !isSearchOpen
+                        if (!isSearchOpen) searchQuery = ""
+                    },
+                    contentMatchedSongs = contentMatchedSongs,
+                    contentSearchHasMore = contentSearchHasMore,
+                    onLoadMoreContentMatches = viewModel::loadMoreContentMatches,
+                    onSearchDescendingChange = viewModel::setSearchDescending,
+                    autoPlaylists = autoPlaylists,
+                    hiddenItemKeys = hiddenItemKeys,
+                    isLoading = uiState.isLoading,
+                    isGridView = isGridView,
+                    selectedFilter = selectedFilter,
+                    manualOrder = manualOrder,
+                    topPadding = MdSpacing.xs + MdSpacing.xxs,
+                    bottomPadding = bottomContentPadding,
+                    onFilterChange = { filter ->
+                        selectedFilter = filter
+                        Settings.shared.libraryFilter =
+                            when (filter) {
+                                null -> LibraryFilterType.ALL
+                                LibraryFilter.TRACKS -> LibraryFilterType.TRACKS
+                                LibraryFilter.PLAYLISTS -> LibraryFilterType.PLAYLISTS
+                                LibraryFilter.ARTISTS -> LibraryFilterType.ARTISTS
+                                LibraryFilter.ALBUMS -> LibraryFilterType.ALBUMS
+                                LibraryFilter.PODCASTS -> LibraryFilterType.PODCASTS
+                                LibraryFilter.DOWNLOADED -> LibraryFilterType.DOWNLOADED
+                                LibraryFilter.LIKED -> LibraryFilterType.LIKED
+                            }
+                    },
+                    onGridViewChange = {
+                        Settings.shared.setLibraryGridView(gridFilter, it)
+                    },
+                    onManualOrderChange = {
+                        manualOrder = it
+                        Settings.shared.libraryManualOrder = it
+                    },
+                    onItemClick = onItemClick,
+                    onPlaySongs = { songs, index -> playbackController.playQueue(songs, index) },
+                    currentSongId = playbackState.currentSongId,
+                    isPlaying = playbackState.isPlaying,
+                    onAutoPlaylistClick = { type ->
+                        autoPlaylists.firstOrNull { it.type == type }?.let { onAutoPlaylistClick(type, it.title) }
+                    },
+                    itemContainer = { hiddenItem, ytItem, isGridView, onClick, content ->
+                        var autoMenuExpanded by remember { mutableStateOf(false) }
+                        val onMenuClick: (() -> Unit)? =
+                            if (ytItem == null) {
+                                { autoMenuExpanded = true }
+                            } else {
+                                onItemLongClick?.let { callback -> { callback(ytItem) } }
+                            }
+                        val libraryItemContent: @Composable () -> Unit = {
+                            // Hibiki mock: list rows are white cards (radius 16)
+                            // on the lavender background; grid cells stay bare.
+                            Box(
+                                modifier =
+                                    if (isGridView) {
+                                        Modifier
+                                    } else {
+                                        Modifier
+                                            .clip(RoundedCornerShape(16.dp))
+                                            .background(MaterialTheme.colorScheme.settingsRowContainerColor())
+                                            .combinedClickable(onClick = onClick, onLongClick = onMenuClick)
+                                            .padding(start = 12.dp, top = 8.dp, bottom = 8.dp)
+                                    },
+                            ) {
+                                LibraryItemContainer(
+                                    isGridView = isGridView,
+                                    onMenuClick = onMenuClick,
+                                    modifier =
+                                        if (isGridView) {
+                                            Modifier.combinedClickable(onClick = onClick, onLongClick = onMenuClick)
+                                        } else {
+                                            Modifier
+                                        },
+                                    content = content,
+                                )
+                                DropdownMenuPopup(expanded = autoMenuExpanded, onDismissRequest = { autoMenuExpanded = false }) {
+                                    val builtin = BuiltinPlaylist.fromId("auto:${hiddenItem.id}")
+                                    val menuItemCount = if (builtin == null) 1 else 2
+                                    DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 1)) {
+                                        builtin?.let { builtin ->
+                                            val playlist = builtin.playlist(stringResource(builtin.title))
+                                            SpeedDialPinMenuItem(playlist, database, count = menuItemCount) { autoMenuExpanded = false }
+                                        }
+                                        DropdownMenuItem(
+                                            text = { Text(stringResource(Res.string.hide_from_library_local)) },
+                                            shape = groupedMenuItemShapes(menuItemCount - 1, menuItemCount).shape,
+                                            onClick = {
+                                                HiddenLibraryItems.hide(hiddenItem)
+                                                autoMenuExpanded = false
+                                            },
+                                        )
+                                    }
                                 }
                             }
                         }
-                    }
-                    if (ytItem is SongItem && !isGridView) {
-                        SongSwipeActions(
-                            ytItem,
-                            onSwipeFeedback,
-                            enabled = !guestPlaybackLocked && !ytItem.isUnavailable,
-                            shape = RoundedCornerShape(ThumbnailCornerRadius),
-                            content = libraryItemContent,
-                        )
-                    } else {
-                        libraryItemContent()
-                    }
-                },
-                scrollState = libraryGridState,
-                onPlayAlbum = onPlayAlbum,
-                modifier = Modifier.fillMaxSize(),
-            )
-        }
-        if (onCreatePlaylist != null) {
-            ScrollingAddButton(
-                label = stringResource(Res.string.new_playlist),
-                onClick = onCreatePlaylist,
-                state = rememberScrollingFabState(libraryGridState),
-                modifier = Modifier.align(Alignment.BottomEnd).padding(bottom = bottomContentPadding).padding(16.dp),
-            )
+                        if (ytItem is SongItem && !isGridView) {
+                            SongSwipeActions(
+                                ytItem,
+                                onSwipeFeedback,
+                                enabled = !guestPlaybackLocked && !ytItem.isUnavailable,
+                                shape = RoundedCornerShape(16.dp),
+                                content = libraryItemContent,
+                            )
+                        } else {
+                            libraryItemContent()
+                        }
+                    },
+                    scrollState = libraryGridState,
+                    onPlayAlbum = onPlayAlbum,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+            if (onCreatePlaylist != null) {
+                ScrollingAddButton(
+                    label = stringResource(Res.string.new_playlist),
+                    onClick = onCreatePlaylist,
+                    state = rememberScrollingFabState(libraryGridState),
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(bottom = bottomContentPadding).padding(16.dp),
+                )
+            }
         }
     }
 }

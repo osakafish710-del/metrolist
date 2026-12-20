@@ -155,6 +155,7 @@ import com.metrolist.shared.generated.resources.library
 import com.metrolist.shared.generated.resources.liked_songs
 import com.metrolist.shared.generated.resources.listen_together
 import com.metrolist.shared.generated.resources.loading
+import com.metrolist.shared.generated.resources.local_songs
 import com.metrolist.shared.generated.resources.logo
 import com.metrolist.shared.generated.resources.mysterious_fourth_tab
 import com.metrolist.shared.generated.resources.mysterious_fourth_tab_description
@@ -169,6 +170,7 @@ import com.metrolist.shared.generated.resources.removed_downloads
 import com.metrolist.shared.generated.resources.retry
 import com.metrolist.shared.generated.resources.search
 import com.metrolist.shared.generated.resources.search_history_removal_failed
+import com.metrolist.shared.generated.resources.settings
 import com.metrolist.shared.generated.resources.settings_diagnostic_logging_description
 import com.metrolist.shared.generated.resources.settings_storage_summary
 import com.metrolist.shared.generated.resources.share
@@ -178,6 +180,7 @@ import com.metrolist.shared.generated.resources.youtube_session_expired_message
 import com.metrolist.shared.generated.resources.youtube_session_expired_title
 import com.metrolist.shared.listentogether.ListenTogetherManager
 import com.metrolist.shared.listentogether.ListenTogetherRoomRole
+import com.metrolist.shared.localaudio.LOCAL_SONGS_COLLECTION_TYPE
 import com.metrolist.shared.model.AlbumItem
 import com.metrolist.shared.model.EpisodeItem
 import com.metrolist.shared.model.PlaylistItem
@@ -298,7 +301,6 @@ import com.metrolist.shared.ui.theme.rememberArtworkSeedColor
 import com.metrolist.shared.ui.theme.resolveThemeSeedColor
 import com.metrolist.shared.ui.utils.rememberFileSizeFormatter
 import com.metrolist.shared.ui.utils.setText
-import com.metrolist.shared.ui.wrapped.WrappedHomeCard
 import com.metrolist.shared.ui.wrapped.WrappedScreen
 import com.metrolist.shared.utils.BlockScreenshots
 import com.metrolist.shared.utils.openUrl
@@ -482,13 +484,14 @@ fun MobileApp(
     val inListenTogetherRoom by listenTogetherManager.isInRoom.collectAsState()
     val isListenTogetherGuest = inListenTogetherRoom && listenTogetherRole == ListenTogetherRoomRole.GUEST
     val homeListState = rememberLazyListState()
+    // Hibiki: bottom navigation is always Home / Search / Library / Settings.
     val visibleTabRoutes =
-        buildList {
-            if (Settings.shared.showBottomNavHome) add(MobileRoute.Home)
-            if (Settings.shared.showBottomNavSearch) add(MobileRoute.Search)
-            if (Settings.shared.showBottomNavLibrary) add(MobileRoute.Library)
-            if (isEmpty()) add(MobileRoute.EasterEgg)
-        }
+        listOf(
+            MobileRoute.Home,
+            MobileRoute.Search,
+            MobileRoute.Library,
+            MobileRoute.Settings(),
+        )
     val defaultTab =
         when (defaultOpenTabRoot(Settings.shared.defaultOpenTab)) {
             "SEARCH" -> MobileRoute.Search
@@ -497,6 +500,7 @@ fun MobileApp(
         }.takeIf { it in visibleTabRoutes } ?: visibleTabRoutes.first()
     var selectedTab by remember { mutableStateOf(defaultTab) }
     val downloadsTitle = stringResource(Res.string.downloaded)
+    val localSongsTitle = stringResource(Res.string.local_songs)
     val routeStack =
         remember {
             mutableStateListOf<MobileRouteEntry>().apply {
@@ -857,10 +861,10 @@ fun MobileApp(
                 MetrolistIcons.Filled.LibraryMusic,
             ),
             AdaptiveNavigationItem<MobileRoute>(
-                MobileRoute.EasterEgg,
-                stringResource(Res.string.mysterious_fourth_tab),
-                MetrolistIcons.Filled.QuestionMark,
-                MetrolistIcons.Filled.QuestionMark,
+                MobileRoute.Settings(),
+                stringResource(Res.string.settings),
+                MetrolistIcons.Outlined.Settings,
+                MetrolistIcons.Filled.Settings,
             ),
         ).filter { it.key in visibleTabRoutes }
 
@@ -908,8 +912,7 @@ fun MobileApp(
                 routeStack.isEmpty() &&
                     (
                         selectedTab == MobileRoute.Home ||
-                            selectedTab == MobileRoute.Library ||
-                            selectedTab == MobileRoute.EasterEgg
+                            selectedTab == MobileRoute.Library
                     )
             AdaptiveNavigationScaffold(
                 layout = adaptiveLayout,
@@ -918,7 +921,7 @@ fun MobileApp(
                 onSelect = ::selectTab,
                 navigationVisible = routeStack.isEmpty(),
                 floatingNavigation = useFloatingNavBar,
-                floatingSeparateKey = MobileRoute.Search.takeIf { it in visibleTabRoutes },
+                floatingSeparateKey = null,
                 onFloatingNavigationHeightChanged = { floatingNavBarHeight = it },
                 navigationSuiteType = adaptiveLayout.navigationSuiteType,
                 navigationItemVerticalArrangement = Arrangement.Center,
@@ -1246,31 +1249,9 @@ fun MobileApp(
                                                             )
                                                         }
                                                     }
-                                                    item(key = "wrapped_card") {
-                                                        WrappedHomeCard(
-                                                            onClick = { open(MobileRoute.Wrapped) },
-                                                            onDismissed = { scope.launch { snackbarHostState.showSnackbar(it) } },
-                                                        )
-                                                    }
                                                 },
                                             )
                                         }
-
-                                        MobileHomeShuffleFab(
-                                            visibleState = showFloatingActions,
-                                            onShuffle = {
-                                                val songs = homeState.loadedHomeSongs().filter(isHomeItemEnabled)
-                                                playbackController.shuffleQueue(songs)
-                                            },
-                                            modifier =
-                                                Modifier
-                                                    .align(Alignment.BottomEnd)
-                                                    .padding(
-                                                        end = 16.dp,
-                                                        bottom =
-                                                            padding.calculateBottomPadding() + playerContentPadding + 16.dp,
-                                                    ),
-                                        )
                                     }
                                 }
                             }
@@ -1361,12 +1342,15 @@ fun MobileApp(
                                     onAlbumPlay = ::playAlbum,
                                     contentPadding = PaddingValues(bottom = playerContentPadding),
                                     modifier = Modifier.fillMaxSize().padding(routePadding),
-                                    discoveryHeader = {
+                                    discoveryHeader = { discoveryModifier ->
                                         HibikiSearchDiscovery(
-                                            genres = homeState.moodsAndGenres,
                                             trending = homeState.trending,
-                                            onGenreClick = { openItem(it) },
+                                            onGenreQueryClick = { query ->
+                                                cancelVideoLookup()
+                                                searchViewModel.searchQuery(query)
+                                            },
                                             onSongClick = { openItem(it) },
+                                            modifier = discoveryModifier,
                                         )
                                     },
                                 )
@@ -1383,6 +1367,16 @@ fun MobileApp(
                                     onItemClick = ::openItem,
                                     onItemLongClick = { menuItem = MobileMenuSelection(it) },
                                     onAutoPlaylistClick = { type, title -> open(MobileRoute.SongCollection(type, title)) },
+                                    onImportLocalAudioFiles = onImportLocalAudioFiles,
+                                    onImportLocalAudioFolder = onImportLocalAudioFolder,
+                                    onLocalSongsClick = {
+                                        open(
+                                            MobileRoute.SongCollection(
+                                                LOCAL_SONGS_COLLECTION_TYPE,
+                                                localSongsTitle,
+                                            ),
+                                        )
+                                    },
                                     onCreatePlaylist = playlistWorkflow::showCreate,
                                     onPlayAlbum = ::playAlbum,
                                     modifier = Modifier.fillMaxSize().padding(routePadding),
@@ -1517,7 +1511,7 @@ fun MobileApp(
                                         lyricsPreview = { modifier -> PlayerLyricsSettingsPreview(playerViewModel, modifier) },
                                         initialPage = route.initialPage,
                                         isAudioProcessingAvailable = playerState.isAudioProcessingAvailable,
-                                        onClose = ::back,
+                                        onClose = { if (routeStack.isEmpty()) selectTab(MobileRoute.Home) else back() },
                                         onOpenArtist = { open(MobileRoute.Artist(it, "")) },
                                         onSeedColorSelected = { appRevision++ },
                                         onClearSearchHistory = searchViewModel::clearSearchHistory,
@@ -1525,6 +1519,7 @@ fun MobileApp(
                                             buildSet {
                                                 addAll(
                                                     listOf(
+                                                        SettingsPageId.HIBIKI,
                                                         SettingsPageId.APPEARANCE,
                                                         SettingsPageId.FONTS,
                                                         SettingsPageId.PLAYER,
@@ -2360,6 +2355,17 @@ fun MobileApp(
                     if (Settings.shared.hibikiStudyMode) {
                         StudyModeOverlay(
                             currentSong = playerState.currentSong,
+                            isPlaying = playerState.isPlaying,
+                            // playerState zeroes the position, so read the live flow.
+                            positionMs = playerSession.currentPosition,
+                            durationMs = playerState.durationMs,
+                            canSkipPrevious = playbackController.canSkipPrevious,
+                            canSkipNext = playbackController.canSkipNext,
+                            playbackEnabled = !isListenTogetherGuest,
+                            onTogglePlay = playbackController::togglePlayPause,
+                            onSkipPrevious = playbackController::skipToPrevious,
+                            onSkipNext = playbackController::skipToNext,
+                            onSeek = { playbackController.seekTo(it) },
                             onClose = { Settings.shared.hibikiStudyMode = false },
                             modifier = Modifier.fillMaxSize().zIndex(200f),
                         )
@@ -2382,30 +2388,6 @@ fun MobileApp(
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun MobileHomeShuffleFab(
-    visibleState: State<Boolean>,
-    onShuffle: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    AnimatedVisibility(
-        visible = visibleState.value,
-        enter = fadeIn() + slideInVertically { it / 2 },
-        exit = fadeOut() + slideOutVertically { it / 2 },
-        modifier = modifier,
-    ) {
-        FloatingActionButton(
-            onClick = onShuffle,
-            shape = RoundedCornerShape(16.dp),
-        ) {
-            Icon(
-                MetrolistIcons.Rounded.Shuffle,
-                contentDescription = stringResource(Res.string.shuffle),
-            )
         }
     }
 }

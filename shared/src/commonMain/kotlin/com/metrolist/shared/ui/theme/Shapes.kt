@@ -9,37 +9,37 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Shapes
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.metrolist.shared.constants.ThumbnailCornerRadius
 import com.metrolist.shared.settings.Settings
 
 val MetrolistShapes =
     Shapes(
-        extraSmall = RoundedCornerShape(16.dp),
-        small = RoundedCornerShape(20.dp),
-        medium = RoundedCornerShape(24.dp),
-        large = RoundedCornerShape(28.dp),
-        extraLarge = RoundedCornerShape(32.dp),
+        extraSmall = RoundedCornerShape(12.dp),
+        small = RoundedCornerShape(16.dp),
+        medium = RoundedCornerShape(16.dp),
+        large = RoundedCornerShape(20.dp),
+        extraLarge = RoundedCornerShape(28.dp),
     )
 
-private val LegacySmallThumbnailShape = RoundedCornerShape(4.dp)
-private val EnhancedSmallThumbnailShape = RoundedCornerShape(8.dp)
-private val LegacyThumbnailShape = RoundedCornerShape(6.dp)
+private val LegacySmallThumbnailShape = RoundedCornerShape(10.dp)
+private val EnhancedSmallThumbnailShape = RoundedCornerShape(10.dp)
+private val LegacyThumbnailShape = RoundedCornerShape(12.dp)
 private val EnhancedThumbnailShape = RoundedCornerShape(12.dp)
+private val EnhancedGridCellShape = RoundedCornerShape(16.dp)
 private val LegacyAlbumArtShape = RoundedCornerShape(16.dp)
-private val EnhancedAlbumArtShape = RoundedCornerShape(32.dp)
-private val LegacyGridCellShape = RoundedCornerShape(ThumbnailCornerRadius)
+private val EnhancedAlbumArtShape = RoundedCornerShape(16.dp)
+private val LegacyGridCellShape = RoundedCornerShape(16.dp)
 
 object ComponentShapes {
-    val CardShape = RoundedCornerShape(20.dp)
+    val CardShape = RoundedCornerShape(16.dp)
     val BottomSheetShape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
     val SmallThumbnailShape get() = uiEnhanced(LegacySmallThumbnailShape, EnhancedSmallThumbnailShape)
     val ThumbnailShape get() = uiEnhanced(LegacyThumbnailShape, EnhancedThumbnailShape)
     val AlbumArtShape get() = uiEnhanced(LegacyAlbumArtShape, EnhancedAlbumArtShape)
-    val MenuExteriorShape = RoundedCornerShape(28.dp)
-    val MenuGroupShape = RoundedCornerShape(20.dp)
+    val MenuExteriorShape = RoundedCornerShape(20.dp)
+    val MenuGroupShape = RoundedCornerShape(16.dp)
     val MenuItemShape = RoundedCornerShape(8.dp)
     val SearchExteriorCornerRadius = 24.dp
-    val SearchItemCornerRadius = 6.dp
+    val SearchItemCornerRadius = 10.dp
 }
 
 fun <T> uiEnhanced(
@@ -47,6 +47,6 @@ fun <T> uiEnhanced(
     enhanced: T,
 ): T = if (Settings.shared.uiEnhancements) enhanced else legacy
 
-fun gridCellShape(): RoundedCornerShape = uiEnhanced(LegacyGridCellShape, EnhancedThumbnailShape)
+fun gridCellShape(): RoundedCornerShape = uiEnhanced(LegacyGridCellShape, EnhancedGridCellShape)
 
-fun gridCellInset(): Dp = uiEnhanced(1.dp, 4.dp)
+fun gridCellInset(): Dp = 0.dp

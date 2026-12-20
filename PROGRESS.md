@@ -425,3 +425,147 @@ py_compile, and restore_exec_bits() turned a 644 copy back to 755.
 Next: push scripts/hibiki_fetch_assets.py + PROGRESS.md to fork main, then
 the user only presses Run workflow. If the workflow was already edited to
 `bash scripts/build_ios.sh --ipa`, this is harmless either way.
+
+## Update 2026-12-19: CI #7 succeeded, first IPA delivered
+
+Run #7 (50481289143) completed successfully in about 74m36s
+(20:22-21:37 JST): checkout, Java 25, font/icon fetch, the disabled
+release-link step, then "Build IPA" (Debug archive via the Xcode phase)
+and upload. Artifact `Hibiki-ipa` is 88,396,903 bytes containing
+`Metrolist.ipa`. The user was told to download it, unzip, and install via
+PlayLoader, then report whether the app opens and plays sound; on-device
+verification is still pending. During install the user hit an Apple ID
+sign-in expiry error in PlayLoader even after signing in just before, then
+reached the file-chooser screen.
+
+Build-time follow-up: the user asked for caching so spec/UI update builds
+do not take ~75 minutes each time. They were given a one-line workflow edit
+(`cache: gradle` under `java-version: "25"` in setup-java) but reported
+they could not save it in the GitHub web UI. Verified 2026-12-19 22:24 JST
+via the GitHub connector that `.github/workflows/hibiki-ios.yml` on fork
+main still has no cache line. Note the Gradle cache only covers dependency
+downloads; most of #7 was the Build IPA step, so measure the next build
+before promising a target time. Spec/UI changes follow: fix code, push,
+user presses Run workflow, overwrite-install via PlayLoader.
+
+## Update 2026-12-20: UI to mock/prototype (user installed #7 on iPhone)
+
+User installed IPA #7 on iPhone via SideInstaller and reported home/nav/
+player/search/library still looked like upstream Metrolist; genre tiles and
+local-files entry were not visible. Final instruction: drop the upstream UI
+look, match the Hibiki prototype/mocks.
+
+- Bottom navigation is always 4 icon-only tabs: Home / Search / Library /
+  Settings (Settings tab opens the existing settings screen; its back arrow
+  returns Home). Easter-egg tab and floating separate search pill removed.
+- Search: fixed genre tiles (J-POP/ロック/アニメ/ヒップホップ/ジャズ/
+  クラシック/EDM/洋楽, gradient, tap runs that search) and ranking header
+  (日本/グローバル/急上昇) always render, even with empty home feed
+  (previous early-return hid everything). Ranking list still shares one
+  chart feed across the three tabs; empty state text added.
+- Library: "端末内のファイル" card pinned at top with ファイルを取り込む /
+  フォルダを取り込む buttons wired to the existing iOS pickers; tapping the
+  card opens the local_songs collection. Previously only an auto-playlist
+  row buried in the list.
+- Player (MODERN, non-TV): gray round close button with down chevron,
+  lyrics pill, large title/artist with thin heart, white seek bar with
+  elapsed / center HD badge / remaining time, shuffle/prev/gray round play/
+  next/repeat, bottom gray round buttons share/cast/queue/more. Landscape
+  gets the same parts (artwork left, controls right). Cast hidden when
+  unavailable (3 buttons). Sleep-timer button moved into the more menu.
+  CLASSIC/VINTAGE/TV/tablet/fullscreen keep upstream layout.
+- Settings: new top-level "Hibiki" page (first root group) holding study
+  mode / upsampling / font / bit-perfect, moved out of Playback settings.
+- Home: Wrapped card and shuffle FAB removed (not in mock). Home shelves
+  and library/settings lists are still upstream data-driven components;
+  not a pixel copy of the prototype.
+- Japanese strings added for Hibiki/local-songs/genre/ranking labels
+  (values-ja), since the user reads Japanese and these showed in English.
+- CI speed (workflow untouched, user gave up hand-editing cache: gradle):
+  org.gradle.configureondemand=true, warning.mode=none, archive with
+  ENABLE_PREVIEWS=NO + CLANG_ENABLE_MODULE_DEBUGGING=NO, zip -1 for IPA.
+  Expected saving is small (minutes at most); the bulk of the ~75 min is
+  Kotlin/Native debug compile/link on a clean runner, which only a cache
+  restore (workflow edit) or a bigger runner would change materially.
+- Files changed: PROGRESS.md, gradle.properties, scripts/build_ios.sh,
+  values/strings.xml, values-ja/strings.xml, MobileApp.kt,
+  MobileLibrary.kt, PlayerLayout.kt, PlayerProgressSlider.kt,
+  PlayerScreen.kt, HibikiSearchDiscovery.kt, SearchScreen.kt,
+  MetrolistSettingsRegistry.kt, PlaybackSettingsRegistration.kt,
+  SettingsRegistrySchema.kt.
+
+## Update 2026-12-20: prototype reproduction finished (home/library/settings/theme/study)
+
+User chose "finish prototype reproduction, then build" over building the
+partial UI fix. On top of 3fe82b5:
+
+- Theme defaults: LIGHT, materialYou/dynamicTheme off, TONAL_SPOT, seed
+  #7B5CD6; light scheme background/surface #F4F1FA (lavender), white cards
+  surfaceContainerLow/Lowest #FFFFFF, chips surfaceContainer #ECE7F7,
+  primary/primaryContainer solid #7B5CD6 with white on-primary-container
+  (selected chips / mini player match mock). Theme switching settings kept;
+  defaults only apply when the user never changed theme settings (preference
+  delegate does not write on read). Dark theme keeps generated scheme.
+- Home: black bold section titles, white round action buttons, large
+  2-column cards (grid thumbnail 176dp, carousel 168dp, speed dial 2x2,
+  spacing 12-16, corner radius 16), song-list shelves wrapped in white
+  16dp cards, genre cards coloured with white bold labels. Wrapped card /
+  shuffle FAB stay removed. Shelf data/click wiring unchanged.
+- Library: purple full-width import button (MP3/FLAC/WAV/M4A caption) +
+  white local-files card row (purple tile, bold title); list rows are white
+  16dp cards. Folder import stays as a text button on the card row.
+  Filter chips still sit below the import card (mock has chips first).
+- Settings: one white 16dp card per row, 8dp gaps, small bold purple group
+  headings, grey value labels, 20dp chevrons, row min height 60dp.
+  Root rows keep icon + subtitle (mock has neither).
+- Study mode rewritten to mock: top-right purple badge, large bold clock
+  (no leading zero), Japanese date with weekday, artwork, one-line
+  title/artist, thin seek bar, prev / round play / next wired to
+  playbackController (position from playerSession.currentPosition, guest
+  playback disabled). Dim/close are small translucent buttons top-left;
+  tap restores from dim. No timer. Landscape artwork left, clock right.
+- Ranking tabs: data separation NOT done. The home chart feed is a single
+  request for the configured content region; chart shelves differ by
+  content type, not country, and HomeSection has no country field.
+  Splitting Japan/Global/Rising needs FEmusic_charts with
+  formData.selectedValues (JP/ZZ + trending shelf), which the exposed
+  InnerTube browse API cannot pass (browseId/params/continuation only);
+  InnerTubeX/repository API work is required first. No fake data; all
+  three tabs show the same real feed. Also note: signed-in home removes
+  regional chart shelves (withoutRegionalCharts), so trending can be
+  empty and the ranking shows its empty text.
+- LegacySettingsMigrationTest expectation updated AUTO -> LIGHT.
+
+### Screen-by-screen acceptance (code-traced routes)
+
+- Bottom nav (MobileApp visibleTabRoutes): Home / Search / Library /
+  Settings, icon-only, always 4. Settings tab -> SharedSettingsScreen,
+  back returns Home.
+- Home: filter chips + shelves (recent/speed dial/carousels/lists) ->
+  item click plays/opens, long-press menu, section header browse/library.
+  No app name, no theme toggle, no Wrapped, no shuffle FAB.
+- Search: search bar + filter chips; empty query shows HibikiSearchDiscovery
+  (8 genre tiles always, tap runs genre search; ranking header + 3 tabs
+  always, list from homeState.trending or empty text). Query/results flow
+  unchanged.
+- Library: import button -> iOS file picker; folder text button -> folder
+  picker; local-files card -> local_songs collection (edit artwork/title,
+  .lrc import, delete in song menu); filter chips + list/grid of
+  playlists/albums/artists/tracks -> open/play, long-press menu.
+- Settings root: Hibiki page first (study mode, upsampling, font,
+  bit-perfect), then Interface/Playback/Privacy/Storage groups; search
+  field on top. Appearance page holds theme/font/icon switching.
+- Player (MODERN non-TV): blurred artwork, gray round close, lyrics pill,
+  title/artist + thin heart, white seek bar + HD badge (tap -> file info
+  sheet), shuffle/prev/gray round play/next/repeat, bottom gray round
+  share/cast/queue/more (sleep timer in more menu). Landscape same parts.
+- Study mode: Settings -> Hibiki -> study mode switch -> full-screen
+  overlay (clock/artwork/controls above); dim button hides contents,
+  tap restores; close button exits. Screen-off prevention via existing
+  idleTimer path.
+- Mini player: purple bar above bottom nav (primaryContainer), tap opens
+  player.
+- Verification: ktlint --format clean on changed Kotlin; :shared:compileKotlinDesktop
+  BUILD SUCCESSFUL (7m56s) after fixing StudyModeOverlay BoxWithConstraints
+  receiver capture and using the stock Slider (colors only). iOS/iosMain
+  type-check still only via CI Mac build.

@@ -548,7 +548,7 @@ fun YTGridItem(
                 fontWeight = FontWeight.Medium,
             )
         }
-    val artworkCornerRadius = if (carouselItemDrawInfo == null) uiEnhanced(ThumbnailCornerRadius, 12.dp) else CarouselItemCornerRadius
+    val artworkCornerRadius = if (carouselItemDrawInfo == null) uiEnhanced(ThumbnailCornerRadius, 16.dp) else CarouselItemCornerRadius
     val inset = if (carouselItemDrawInfo == null) gridCellInset() else 0.dp
     val artworkSize = (imageSize - inset * 2).coerceAtLeast(0.dp)
     val cellShape = gridCellShape()
@@ -885,7 +885,7 @@ fun YTListItem(
         Box(
             modifier =
                 Modifier
-                    .then(pageArtwork?.modifier(uiEnhanced(ThumbnailCornerRadius, 12.dp), includePageSource = false) ?: Modifier)
+                    .then(pageArtwork?.modifier(uiEnhanced(ThumbnailCornerRadius, 16.dp), includePageSource = false) ?: Modifier)
                     .squareArtworkSlot(48.dp, if (currentSong) 1f else item.thumbnailAspectRatio)
                     .then(if (hasRotation) Modifier.graphicsLayer { rotationZ = artworkRotation } else Modifier)
                     .clip(shape)
@@ -1176,8 +1176,8 @@ fun GridCard(
                 cover = cover,
                 localArtwork = localArtwork,
                 iconSize = 56.dp,
-                cornerRadius = uiEnhanced(ThumbnailCornerRadius, 12.dp),
-                shape = artistId?.let { artistArtworkShape(it) } ?: RoundedCornerShape(uiEnhanced(ThumbnailCornerRadius, 12.dp)),
+                cornerRadius = uiEnhanced(ThumbnailCornerRadius, 16.dp),
+                shape = artistId?.let { artistArtworkShape(it) } ?: RoundedCornerShape(uiEnhanced(ThumbnailCornerRadius, 16.dp)),
                 iconModifier = iconModifier,
                 overlay = artworkOverlay,
                 isPlaylistArtwork = isPlaylistArtwork,

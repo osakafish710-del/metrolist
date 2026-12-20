@@ -68,6 +68,8 @@ internal fun PlayerProgressSlider(
     showTimers: Boolean = true,
     timerTextStyle: TextStyle = MaterialTheme.typography.labelMedium,
     isLive: Boolean = false,
+    // Shown between the elapsed and remaining times (Hibiki's HD badge).
+    centerTimerContent: (@Composable () -> Unit)? = null,
 ) {
     val active = LocalPlayerContentActive.current
     val positionActive = LocalPlayerPositionActive.current
@@ -155,6 +157,14 @@ internal fun PlayerProgressSlider(
         }
     val elapsedText = remember(displayedSecond) { formatDuration(displayedSecond * 1_000L) }
     val durationText = remember(duration) { formatDuration(duration) }
+    val remainingText =
+        remember(duration, displayedSecond) {
+            if (duration > 0L) {
+                "-" + formatDuration((duration - displayedSecond * 1_000L).coerceAtLeast(0L))
+            } else {
+                durationText
+            }
+        }
     val positionLabel = stringResource(Res.string.cd_playback_position)
     val liveLabel = stringResource(Res.string.live)
     val timeDescription =
@@ -215,8 +225,8 @@ internal fun PlayerProgressSlider(
             animate = active,
             colors =
                 if (isLive) {
-                    val activeColor = MaterialTheme.colorScheme.primary
-                    val inactiveColor = activeColor.copy(alpha = 0.24f)
+                    val activeColor = textBackgroundColor
+                    val inactiveColor = activeColor.copy(alpha = 0.35f)
                     SliderDefaults.colors(
                         thumbColor = activeColor,
                         activeTrackColor = activeColor,
@@ -226,8 +236,8 @@ internal fun PlayerProgressSlider(
                         disabledInactiveTrackColor = inactiveColor,
                     )
                 } else {
-                    val activeColor = MaterialTheme.colorScheme.primary
-                    val inactive = activeColor.copy(alpha = activeColor.alpha * (77f / 255f))
+                    val activeColor = textBackgroundColor
+                    val inactive = activeColor.copy(alpha = 0.35f)
                     SliderDefaults.colors(
                         thumbColor = activeColor,
                         activeTrackColor = activeColor,
@@ -248,6 +258,7 @@ internal fun PlayerProgressSlider(
         ) {
             if (isLive) {
                 LiveBadge()
+                centerTimerContent?.invoke()
                 Text(
                     text = elapsedText,
                     style = timerTextStyle,
@@ -259,8 +270,9 @@ internal fun PlayerProgressSlider(
                     style = timerTextStyle,
                     color = textBackgroundColor.copy(alpha = 0.75f),
                 )
+                centerTimerContent?.invoke()
                 Text(
-                    text = durationText,
+                    text = remainingText,
                     style = timerTextStyle,
                     color = textBackgroundColor.copy(alpha = 0.75f),
                 )

@@ -38,6 +38,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.carousel.CarouselDefaults
@@ -82,7 +83,6 @@ import com.metrolist.shared.constants.CarouselItemSize
 import com.metrolist.shared.constants.CarouselItemSpacing
 import com.metrolist.shared.constants.GridCaptionSafeSpace
 import com.metrolist.shared.constants.GridScreenPadding
-import com.metrolist.shared.constants.GridTileSpacing
 import com.metrolist.shared.constants.currentGridThumbnailHeight
 import com.metrolist.shared.constants.gridCaptionHeight
 import com.metrolist.shared.generated.resources.Res
@@ -460,7 +460,7 @@ fun LazyListScope.renderHomeShelves(
                         Text(
                             title,
                             style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.primary,
+                            color = MaterialTheme.colorScheme.onSurface,
                         )
                     }
                 }
@@ -771,7 +771,7 @@ private fun HomeShelfHeader(
             },
         isWide = isWide,
     )
-    Spacer(Modifier.height(10.dp))
+    Spacer(Modifier.height(8.dp))
 }
 
 @Composable
@@ -925,7 +925,8 @@ private fun HomeGridShelf(
             rows,
             itemWidth,
             rowHeight,
-            if (useCards) (if (isWide) 10.dp else GridTileSpacing) else 18.dp,
+            if (useCards) 16.dp else 18.dp,
+            rowSpacing = if (useCards) 16.dp else 8.dp,
             isWide = isWide,
         ) { _, item ->
             if (useCards) {
@@ -970,6 +971,17 @@ private fun HomeGridShelf(
     }
 }
 
+// White list card from the mock; the row inside keeps its own click, menu and current-song colours.
+@Composable
+private fun HomeListCard(content: @Composable () -> Unit) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        content = content,
+    )
+}
+
 @Composable
 private fun GridShelfItem(
     item: YTItem,
@@ -987,20 +999,22 @@ private fun GridShelfItem(
     val playback by rememberItemPlayback(item.id, currentSongId, isPlaying)
     Box(Modifier.width(itemWidth).clipToBounds()) {
         val enabled = !item.isUnavailable && isItemEnabled(item)
-        YTListItem(
-            item = item,
-            onClick = { onItemClick(item) },
-            onLongClick = onItemLongClick?.let { handler -> { handler(item) } },
-            onShowMenu = onItemLongClick?.let { handler -> { handler(item) } },
-            contentPadding = PaddingValues(0.dp),
-            onArtistClick = onArtistClick.takeIf { enabled },
-            onAlbumClick = onAlbumClick.takeIf { enabled },
-            onAlbumPlay = onPlayAlbum?.let { play -> { (item as? AlbumItem)?.let(play) } },
-            isCurrent = playback.isCurrent,
-            isPlaying = playback.isPlaying,
-            enabled = enabled,
-            clickableMetadata = isWide && !LocalIsTv.current,
-        )
+        HomeListCard {
+            YTListItem(
+                item = item,
+                onClick = { onItemClick(item) },
+                onLongClick = onItemLongClick?.let { handler -> { handler(item) } },
+                onShowMenu = onItemLongClick?.let { handler -> { handler(item) } },
+                contentPadding = PaddingValues(0.dp),
+                onArtistClick = onArtistClick.takeIf { enabled },
+                onAlbumClick = onAlbumClick.takeIf { enabled },
+                onAlbumPlay = onPlayAlbum?.let { play -> { (item as? AlbumItem)?.let(play) } },
+                isCurrent = playback.isCurrent,
+                isPlaying = playback.isPlaying,
+                enabled = enabled,
+                clickableMetadata = isWide && !LocalIsTv.current,
+            )
+        }
     }
 }
 
@@ -1053,9 +1067,9 @@ private fun HomeMoodsShelf(
     isItemEnabled: (YTItem) -> Boolean,
     isWide: Boolean = false,
 ) {
-    val cardWidth = if (isWide) 240.dp else 185.dp
-    HomeGallery(shelf, 4, cardWidth, 52.dp, 5.dp, rowSpacing = 5.dp, isWide = isWide) { index, item ->
-        MoodsItem(item, index, shelf.items.size, cardWidth, isItemEnabled, onItemClick)
+    val cardWidth = if (isWide) 240.dp else 172.dp
+    HomeGallery(shelf, 4, cardWidth, 64.dp, 12.dp, rowSpacing = 12.dp, isWide = isWide) { _, item ->
+        MoodsItem(item, cardWidth, isItemEnabled, onItemClick)
     }
 }
 
@@ -1139,8 +1153,6 @@ private fun HomeGallery(
 @Composable
 private fun MoodsItem(
     item: YTItem,
-    index: Int,
-    count: Int,
     cardWidth: Dp,
     isItemEnabled: (YTItem) -> Boolean,
     onItemClick: (YTItem) -> Unit,
@@ -1148,13 +1160,7 @@ private fun MoodsItem(
     GenreCard(
         title = item.title,
         onClick = { if (isItemEnabled(item)) onItemClick(item) },
-        shape =
-            RoundedCornerShape(
-                topStart = if (index == 0) 12.dp else 5.dp,
-                topEnd = if (index == (count - 1) / 4 * 4) 12.dp else 5.dp,
-                bottomStart = if (index == minOf(3, count - 1)) 12.dp else 5.dp,
-                bottomEnd = if (index == count - 1) 12.dp else 5.dp,
-            ),
+        shape = RoundedCornerShape(16.dp),
         modifier = Modifier.width(cardWidth),
     )
 }
@@ -1184,7 +1190,7 @@ private fun HomeListShelf(
 ) {
     Column(
         modifier = Modifier.fillMaxWidth().padding(horizontal = if (isWide) 24.dp else 16.dp),
-        verticalArrangement = Arrangement.spacedBy(if (isWide) 8.dp else 4.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         shelf.items.forEach { item ->
             HomeListItem(
@@ -1218,19 +1224,21 @@ private fun HomeListItem(
 ) {
     val playback by rememberItemPlayback(item.id, currentSongId, isPlaying)
     val enabled = !item.isUnavailable && isItemEnabled(item)
-    YTListItem(
-        item = item,
-        onClick = { onItemClick(item) },
-        onLongClick = onItemLongClick?.let { handler -> { handler(item) } },
-        onShowMenu = onItemLongClick?.let { handler -> { handler(item) } },
-        onArtistClick = onArtistClick.takeIf { enabled },
-        onAlbumClick = onAlbumClick.takeIf { enabled },
-        onAlbumPlay = onPlayAlbum?.let { play -> { (item as? AlbumItem)?.let(play) } },
-        isCurrent = playback.isCurrent,
-        isPlaying = playback.isPlaying,
-        enabled = enabled,
-        clickableMetadata = isWide && !LocalIsTv.current,
-    )
+    HomeListCard {
+        YTListItem(
+            item = item,
+            onClick = { onItemClick(item) },
+            onLongClick = onItemLongClick?.let { handler -> { handler(item) } },
+            onShowMenu = onItemLongClick?.let { handler -> { handler(item) } },
+            onArtistClick = onArtistClick.takeIf { enabled },
+            onAlbumClick = onAlbumClick.takeIf { enabled },
+            onAlbumPlay = onPlayAlbum?.let { play -> { (item as? AlbumItem)?.let(play) } },
+            isCurrent = playback.isCurrent,
+            isPlaying = playback.isPlaying,
+            enabled = enabled,
+            clickableMetadata = isWide && !LocalIsTv.current,
+        )
+    }
 }
 
 internal fun homeCardSubtitle(item: YTItem): String? =

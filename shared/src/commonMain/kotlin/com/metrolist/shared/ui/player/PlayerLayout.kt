@@ -22,6 +22,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -58,9 +59,11 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalToggleButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleButtonDefaults
@@ -84,13 +87,18 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
@@ -102,8 +110,10 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -124,6 +134,9 @@ import com.metrolist.shared.generated.resources.cast
 import com.metrolist.shared.generated.resources.close
 import com.metrolist.shared.generated.resources.collapse
 import com.metrolist.shared.generated.resources.expand
+import com.metrolist.shared.generated.resources.hibiki_hd
+import com.metrolist.shared.generated.resources.link_copied_to_clipboard
+import com.metrolist.shared.generated.resources.loading
 import com.metrolist.shared.generated.resources.local
 import com.metrolist.shared.generated.resources.lyrics
 import com.metrolist.shared.generated.resources.lyrics_auto_scroll_btn
@@ -138,9 +151,11 @@ import com.metrolist.shared.generated.resources.previous
 import com.metrolist.shared.generated.resources.queue
 import com.metrolist.shared.generated.resources.repeat
 import com.metrolist.shared.generated.resources.share
+import com.metrolist.shared.generated.resources.shuffle
 import com.metrolist.shared.generated.resources.sleep_timer
 import com.metrolist.shared.generated.resources.small_album_art
 import com.metrolist.shared.generated.resources.song
+import com.metrolist.shared.generated.resources.song_details
 import com.metrolist.shared.generated.resources.unknown
 import com.metrolist.shared.generated.resources.unlike
 import com.metrolist.shared.generated.resources.video
@@ -170,6 +185,7 @@ import com.metrolist.shared.ui.components.VintagePlayerControls
 import com.metrolist.shared.ui.components.VintagePlayerControlsText
 import com.metrolist.shared.ui.components.classicPlayerControlContainerColor
 import com.metrolist.shared.ui.components.classicPlayerControlContentColor
+import com.metrolist.shared.ui.components.episodeLongPress
 import com.metrolist.shared.ui.components.formatSleepTimerRemaining
 import com.metrolist.shared.ui.components.hasPreviousTrack
 import com.metrolist.shared.ui.components.images.AsyncImage
@@ -845,13 +861,13 @@ private fun LandscapePlayerCollapseButton(
                     if (isClassic) {
                         classicPlayerControlContainerColor()
                     } else {
-                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                        Color.Black.copy(alpha = 0.38f)
                     },
                 contentColor =
                     if (isClassic) {
                         classicPlayerControlContentColor()
                     } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                        Color.White
                     },
             ),
         modifier =
@@ -861,7 +877,8 @@ private fun LandscapePlayerCollapseButton(
                 .then(if (useLightClassicColors) Modifier else Modifier.playerControlBlend()),
     ) {
         Icon(
-            imageVector = MetrolistIcons.Default.Close,
+            imageVector =
+                if (isClassic) MetrolistIcons.Default.Close else MetrolistIcons.Outlined.KeyboardArrowDown,
             contentDescription = stringResource(Res.string.close),
             modifier = Modifier.size(24.dp),
         )
@@ -979,6 +996,8 @@ internal fun LandscapePlayerContent(
     onClose: (() -> Unit)? = null,
     // Overlays compact controls on a fullscreen canvas and on the cover beside fullscreen lyrics.
     overlayControls: Boolean = false,
+    onOpenCast: (() -> Unit)? = null,
+    onShowSongDetails: (() -> Unit)? = null,
 ) {
     val repeatMode = uiState.repeatMode
     val isShuffleOn = uiState.isShuffleOn
@@ -1097,6 +1116,8 @@ internal fun LandscapePlayerContent(
         val rightPaneWidth = controlWidth - paneStartGap - paneEndGap
         val isClassic = playerType == PlayerType.CLASSIC
         val isVintage = playerType == PlayerType.VINTAGE
+        // Hibiki's Amazon Music style chrome (grey circles, lyrics pill, bottom action row).
+        val hibikiAmazonStyle = playerType == PlayerType.MODERN && !isTv
 
         val overflowButton: @Composable () -> Unit = {
             FilledIconButton(
@@ -1266,6 +1287,25 @@ internal fun LandscapePlayerContent(
                         labelColor = playerControlContentColor(),
                         horizontalPadding = 0.dp,
                         verticalPadding = if (compactHeight) 0.dp else 12.dp,
+                    )
+                } else if (hibikiAmazonStyle && !isListenTogetherGuest) {
+                    HibikiBottomActionRow(
+                        onShareClick = onShareSong,
+                        onAltShareClick = onAltShareSong,
+                        onCastClick =
+                            onOpenCast?.takeIf {
+                                platform.supportsCasting && Settings.shared.isPlayerCastButtonVisible
+                            },
+                        isCasting = castState.isConnected,
+                        onQueueClick = onOpenQueue,
+                        onMoreClick = onShowPlayerMenu,
+                        contentColor = controlsColor,
+                        buttonSize = if (compactHeight) 48.dp else 54.dp,
+                        modifier =
+                            Modifier.padding(
+                                horizontal = 8.dp,
+                                vertical = if (compactHeight) 6.dp else 12.dp,
+                            ),
                     )
                 } else {
                     Row(
@@ -1615,6 +1655,16 @@ internal fun LandscapePlayerContent(
                             },
                     ) {
                         Column(modifier = Modifier.fillMaxWidth()) {
+                            if (hibikiAmazonStyle) {
+                                Row(modifier = Modifier.fillMaxWidth()) {
+                                    HibikiLyricsPillButton(
+                                        isActive = uiState.isLyricsVisible,
+                                        onClick = { onIsLyricsVisibleChange(!uiState.isLyricsVisible) },
+                                        contentColor = controlsColor,
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(if (compactHeight) 10.dp else 16.dp))
+                            }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -1734,6 +1784,15 @@ internal fun LandscapePlayerContent(
                                             onClick = onShowLyricsMenu,
                                         )
                                     }
+                                } else if (hibikiAmazonStyle && !isListenTogetherGuest) {
+                                    HibikiHeartButton(
+                                        isLiked = isLiked,
+                                        onClick = {
+                                            hapticManager.toggle(!isLiked)
+                                            onToggleLike()
+                                        },
+                                        contentColor = controlsColor,
+                                    )
                                 } else {
                                     PlayerLikeShareButtons(
                                         isLiked = isLiked,
@@ -1773,6 +1832,15 @@ internal fun LandscapePlayerContent(
                                 songId = currentSong?.id,
                                 timerTextStyle = MaterialTheme.typography.labelLarge,
                                 isLive = uiState.isLive,
+                                centerTimerContent =
+                                    onShowSongDetails?.let { showSongDetails ->
+                                        {
+                                            HibikiHdBadge(
+                                                onClick = showSongDetails,
+                                                contentColor = controlsColor,
+                                            )
+                                        }
+                                    },
                             )
 
                             if (centerControls) {
@@ -1905,46 +1973,93 @@ internal fun LandscapePlayerContent(
                                         }
 
                                         else -> {
-                                            PlayerPrimaryControls(
-                                                isPlaying = isPlaying,
-                                                isLoading = isPlaybackLoading && LocalPlayerContentActive.current,
-                                                showLoadingIndicator = !(showTopVideoSwitch && isVideoModeResolving),
-                                                playText = stringResource(Res.string.play),
-                                                pauseText = stringResource(Res.string.pause),
-                                                onSkipPrevious = {
-                                                    Logger.d("Haptics", "Trigger PlayerScreen previous click")
-                                                    hapticManager.perform(HapticEvent.PRESS)
-                                                    viewModel.previous()
-                                                },
-                                                onTogglePlay = {
-                                                    Logger.d("Haptics", "Trigger PlayerScreen play pause click isPlaying=$isPlaying")
-                                                    viewModel.togglePlayPause()
-                                                },
-                                                onSkipNext = {
-                                                    Logger.d("Haptics", "Trigger PlayerScreen next click")
-                                                    hapticManager.perform(HapticEvent.PRESS)
-                                                    viewModel.next()
-                                                },
-                                                onLongSkipPrevious = {
-                                                    Logger.d("Haptics", "Trigger PlayerScreen previous long click")
-                                                    hapticManager.perform(HapticEvent.PRESS)
-                                                    viewModel.previousTrack()
-                                                },
-                                                onLongSkipNext = {
-                                                    Logger.d("Haptics", "Trigger PlayerScreen next long click")
-                                                    hapticManager.perform(HapticEvent.PRESS)
-                                                    viewModel.nextTrack()
-                                                },
-                                                showLabels = true,
-                                                sideButtonContainerColor =
-                                                    if (isTv) MaterialTheme.colorScheme.secondaryContainer else sideButtonContainerColor,
-                                                sideButtonContentColor =
-                                                    if (isTv) MaterialTheme.colorScheme.onSecondaryContainer else sideButtonContentColor,
-                                                useRoundedRect = Settings.shared.useRoundedRectPlayButton,
-                                                modifier = Modifier.fillMaxWidth(),
-                                                buttonHeight = primaryControlSize,
-                                                playPauseFocusRequester = playPauseFocusRequester,
-                                            )
+                                            if (hibikiAmazonStyle) {
+                                                HibikiTransportControls(
+                                                    isPlaying = isPlaying,
+                                                    isLoading = isPlaybackLoading && LocalPlayerContentActive.current,
+                                                    showLoadingIndicator = !(showTopVideoSwitch && isVideoModeResolving),
+                                                    isShuffleOn = isShuffleOn,
+                                                    onToggleShuffle = viewModel::toggleShuffle,
+                                                    repeatMode = repeatMode,
+                                                    onToggleRepeat = viewModel::toggleRepeat,
+                                                    onSkipPrevious = {
+                                                        hapticManager.perform(HapticEvent.PRESS)
+                                                        viewModel.previous()
+                                                    },
+                                                    onTogglePlay = {
+                                                        Logger.d(
+                                                            "Haptics",
+                                                            "Trigger PlayerScreen play pause click isPlaying=$isPlaying",
+                                                        )
+                                                        viewModel.togglePlayPause()
+                                                    },
+                                                    onSkipNext = {
+                                                        hapticManager.perform(HapticEvent.PRESS)
+                                                        viewModel.next()
+                                                    },
+                                                    onLongSkipPrevious = {
+                                                        hapticManager.perform(HapticEvent.PRESS)
+                                                        viewModel.previousTrack()
+                                                    },
+                                                    onLongSkipNext = {
+                                                        hapticManager.perform(HapticEvent.PRESS)
+                                                        viewModel.nextTrack()
+                                                    },
+                                                    contentColor = controlsColor,
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    buttonSize = primaryControlSize.coerceAtMost(80.dp),
+                                                    playPauseFocusRequester = playPauseFocusRequester,
+                                                )
+                                            } else {
+                                                PlayerPrimaryControls(
+                                                    isPlaying = isPlaying,
+                                                    isLoading = isPlaybackLoading && LocalPlayerContentActive.current,
+                                                    showLoadingIndicator = !(showTopVideoSwitch && isVideoModeResolving),
+                                                    playText = stringResource(Res.string.play),
+                                                    pauseText = stringResource(Res.string.pause),
+                                                    onSkipPrevious = {
+                                                        Logger.d("Haptics", "Trigger PlayerScreen previous click")
+                                                        hapticManager.perform(HapticEvent.PRESS)
+                                                        viewModel.previous()
+                                                    },
+                                                    onTogglePlay = {
+                                                        Logger.d("Haptics", "Trigger PlayerScreen play pause click isPlaying=$isPlaying")
+                                                        viewModel.togglePlayPause()
+                                                    },
+                                                    onSkipNext = {
+                                                        Logger.d("Haptics", "Trigger PlayerScreen next click")
+                                                        hapticManager.perform(HapticEvent.PRESS)
+                                                        viewModel.next()
+                                                    },
+                                                    onLongSkipPrevious = {
+                                                        Logger.d("Haptics", "Trigger PlayerScreen previous long click")
+                                                        hapticManager.perform(HapticEvent.PRESS)
+                                                        viewModel.previousTrack()
+                                                    },
+                                                    onLongSkipNext = {
+                                                        Logger.d("Haptics", "Trigger PlayerScreen next long click")
+                                                        hapticManager.perform(HapticEvent.PRESS)
+                                                        viewModel.nextTrack()
+                                                    },
+                                                    showLabels = true,
+                                                    sideButtonContainerColor =
+                                                        if (isTv) {
+                                                            MaterialTheme.colorScheme.secondaryContainer
+                                                        } else {
+                                                            sideButtonContainerColor
+                                                        },
+                                                    sideButtonContentColor =
+                                                        if (isTv) {
+                                                            MaterialTheme.colorScheme.onSecondaryContainer
+                                                        } else {
+                                                            sideButtonContentColor
+                                                        },
+                                                    useRoundedRect = Settings.shared.useRoundedRectPlayButton,
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    buttonHeight = primaryControlSize,
+                                                    playPauseFocusRequester = playPauseFocusRequester,
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -2187,6 +2302,396 @@ internal fun PlayerActionRow(
             buttonWidth = 48.dp,
             iconSize = 20.dp,
             modifier = modifier,
+        )
+    }
+}
+
+/**
+ * Hibiki's Amazon Music style player chrome for the MODERN player: dark grey
+ * circular buttons and a lyrics pill over the blurred artwork backdrop.
+ * [contentColor] is the colour text uses over the backdrop (white on the
+ * blurred artwork, dark on a light solid background).
+ */
+internal fun hibikiGrayContainerColor(contentColor: Color): Color =
+    if (contentColor.luminance() > 0.5f) Color.Black.copy(alpha = 0.38f) else Color.Black.copy(alpha = 0.08f)
+
+internal fun hibikiGrayContentColor(contentColor: Color): Color = if (contentColor.luminance() > 0.5f) Color.White else contentColor
+
+@Composable
+internal fun HibikiLyricsPillButton(
+    isActive: Boolean,
+    onClick: () -> Unit,
+    contentColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    val hapticManager = rememberMetrolistHaptics()
+    Surface(
+        onClick = {
+            hapticManager.toggle(!isActive)
+            onClick()
+        },
+        shape = RoundedCornerShape(50),
+        color = if (isActive) contentColor else hibikiGrayContainerColor(contentColor),
+        contentColor =
+            if (isActive) {
+                if (contentColor.luminance() > 0.5f) Color.Black else Color.White
+            } else {
+                hibikiGrayContentColor(contentColor)
+            },
+        modifier = modifier.playerControlBlend(),
+    ) {
+        Text(
+            text = stringResource(Res.string.lyrics),
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(horizontal = 22.dp, vertical = 9.dp),
+        )
+    }
+}
+
+@Composable
+internal fun HibikiHeartButton(
+    isLiked: Boolean,
+    onClick: () -> Unit,
+    contentColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    IconButton(
+        onClick = onClick,
+        modifier = modifier.size(48.dp),
+    ) {
+        Icon(
+            imageVector = if (isLiked) MetrolistIcons.Default.Favorite else MetrolistIcons.Outlined.FavoriteBorder,
+            contentDescription = stringResource(if (isLiked) Res.string.unlike else Res.string.action_like),
+            tint = contentColor,
+            modifier = Modifier.size(30.dp),
+        )
+    }
+}
+
+@Composable
+internal fun HibikiHdBadge(
+    onClick: () -> Unit,
+    contentColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    val description = stringResource(Res.string.song_details)
+    Box(
+        modifier =
+            modifier
+                .clip(RoundedCornerShape(50))
+                .clickable(onClick = onClick)
+                .semantics {
+                    contentDescription = description
+                    role = Role.Button
+                }.padding(horizontal = 12.dp, vertical = 4.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = stringResource(Res.string.hibiki_hd),
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
+            color = contentColor.copy(alpha = 0.75f),
+        )
+    }
+}
+
+@Composable
+internal fun HibikiTransportControls(
+    isPlaying: Boolean,
+    isLoading: Boolean,
+    showLoadingIndicator: Boolean,
+    isShuffleOn: Boolean,
+    onToggleShuffle: () -> Unit,
+    repeatMode: Int,
+    onToggleRepeat: () -> Unit,
+    onSkipPrevious: () -> Unit,
+    onTogglePlay: () -> Unit,
+    onSkipNext: () -> Unit,
+    contentColor: Color,
+    modifier: Modifier = Modifier,
+    buttonSize: Dp = 72.dp,
+    playPauseFocusRequester: FocusRequester? = null,
+    onLongSkipPrevious: (() -> Unit)? = null,
+    onLongSkipNext: (() -> Unit)? = null,
+) {
+    val hapticManager = rememberMetrolistHaptics()
+    val grayContainer = hibikiGrayContainerColor(contentColor)
+    val loadingDescription = stringResource(Res.string.loading)
+    Row(
+        modifier = modifier.fillMaxWidth().padding(horizontal = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(
+            onClick = {
+                hapticManager.toggle(!isShuffleOn)
+                onToggleShuffle()
+            },
+            modifier =
+                Modifier
+                    .size(48.dp)
+                    .then(
+                        if (isShuffleOn) {
+                            Modifier.clip(CircleShape).background(grayContainer).playerControlBlend()
+                        } else {
+                            Modifier
+                        },
+                    ),
+        ) {
+            Icon(
+                imageVector = MetrolistIcons.Rounded.Shuffle,
+                contentDescription = stringResource(Res.string.shuffle),
+                tint = contentColor,
+                modifier = Modifier.size(26.dp),
+            )
+        }
+        IconButton(
+            onClick = onSkipPrevious,
+            modifier =
+                Modifier
+                    .size(56.dp)
+                    .episodeLongPress(onLongSkipPrevious != null, forward = false, action = onLongSkipPrevious),
+        ) {
+            Icon(
+                imageVector = MetrolistIcons.Rounded.SkipPrevious,
+                contentDescription = stringResource(Res.string.previous),
+                tint = contentColor,
+                modifier = Modifier.size(36.dp),
+            )
+        }
+        FilledIconButton(
+            onClick = {
+                hapticManager.toggle(!isPlaying)
+                onTogglePlay()
+            },
+            shapes = IconButtonDefaults.shapes(shape = CircleShape),
+            colors =
+                IconButtonDefaults.filledIconButtonColors(
+                    containerColor = grayContainer,
+                    contentColor = hibikiGrayContentColor(contentColor),
+                ),
+            modifier =
+                Modifier
+                    .size(buttonSize)
+                    .focusedPlayerBorder(CircleShape)
+                    .playerControlBlend()
+                    .then(
+                        if (playPauseFocusRequester != null) {
+                            Modifier.focusRequester(playPauseFocusRequester)
+                        } else {
+                            Modifier
+                        },
+                    ),
+        ) {
+            if (isLoading && showLoadingIndicator) {
+                LoadingIndicator(
+                    modifier =
+                        Modifier.size(28.dp).semantics {
+                            contentDescription = loadingDescription
+                        },
+                    color = hibikiGrayContentColor(contentColor),
+                )
+            } else {
+                Icon(
+                    imageVector = if (isPlaying) MetrolistIcons.Rounded.Pause else MetrolistIcons.Rounded.PlayArrow,
+                    contentDescription = stringResource(if (isPlaying) Res.string.pause else Res.string.play),
+                    modifier = Modifier.size(buttonSize * 0.52f),
+                )
+            }
+        }
+        IconButton(
+            onClick = onSkipNext,
+            modifier =
+                Modifier
+                    .size(56.dp)
+                    .episodeLongPress(onLongSkipNext != null, forward = true, action = onLongSkipNext),
+        ) {
+            Icon(
+                imageVector = MetrolistIcons.Rounded.SkipNext,
+                contentDescription = stringResource(Res.string.next),
+                tint = contentColor,
+                modifier = Modifier.size(36.dp),
+            )
+        }
+        IconButton(
+            onClick = {
+                hapticManager.perform(HapticEvent.PRESS)
+                onToggleRepeat()
+            },
+            modifier =
+                Modifier
+                    .size(48.dp)
+                    .then(
+                        if (repeatMode != 0) {
+                            Modifier.clip(CircleShape).background(grayContainer).playerControlBlend()
+                        } else {
+                            Modifier
+                        },
+                    ),
+        ) {
+            Icon(
+                imageVector = if (repeatMode == 1) MetrolistIcons.Rounded.RepeatOne else MetrolistIcons.Rounded.Repeat,
+                contentDescription = stringResource(Res.string.repeat),
+                tint = contentColor,
+                modifier = Modifier.size(26.dp),
+            )
+        }
+    }
+}
+
+/** iOS style share glyph (arrow out of a tray), matching the mock. */
+private val HibikiIosShareIcon: ImageVector by lazy {
+    ImageVector
+        .Builder(
+            name = "HibikiIosShare",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f,
+        ).apply {
+            addPath(
+                pathData =
+                    PathParser()
+                        .parsePathString(
+                            "M12 3v11M7.8 7.2 12 3l4.2 4.2M5 10.5V19a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 19v-8.5",
+                        ).toNodes(),
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 1.8f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            )
+        }.build()
+}
+
+@Composable
+private fun HibikiGrayCircleButton(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    contentColor: Color,
+    modifier: Modifier = Modifier,
+    buttonSize: Dp = 54.dp,
+    iconSize: Dp = 24.dp,
+    isActive: Boolean = false,
+) {
+    val hapticManager = rememberMetrolistHaptics()
+    FilledIconButton(
+        onClick = {
+            hapticManager.perform(HapticEvent.PRESS)
+            onClick()
+        },
+        shapes = IconButtonDefaults.shapes(shape = CircleShape),
+        colors =
+            IconButtonDefaults.filledIconButtonColors(
+                containerColor = if (isActive) hibikiGrayContentColor(contentColor) else hibikiGrayContainerColor(contentColor),
+                contentColor =
+                    if (isActive) {
+                        if (contentColor.luminance() > 0.5f) Color.Black else Color.White
+                    } else {
+                        hibikiGrayContentColor(contentColor)
+                    },
+            ),
+        modifier =
+            modifier
+                .size(buttonSize)
+                .focusedPlayerBorder(CircleShape)
+                .playerControlBlend(),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            modifier = Modifier.size(iconSize),
+        )
+    }
+}
+
+@Composable
+internal fun HibikiBottomActionRow(
+    onShareClick: () -> Unit,
+    onCastClick: (() -> Unit)?,
+    isCasting: Boolean,
+    onQueueClick: () -> Unit,
+    onMoreClick: () -> Unit,
+    contentColor: Color,
+    modifier: Modifier = Modifier,
+    buttonSize: Dp = 54.dp,
+    onAltShareClick: ((onCopied: () -> Unit) -> Unit)? = null,
+) {
+    val hapticManager = rememberMetrolistHaptics()
+    var isCopied by remember { mutableStateOf(false) }
+    LaunchedEffect(isCopied) {
+        if (isCopied) {
+            delay(800)
+            isCopied = false
+        }
+    }
+    val shareDescription =
+        stringResource(if (isCopied) Res.string.link_copied_to_clipboard else Res.string.share)
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier =
+                Modifier
+                    .size(buttonSize)
+                    .clip(CircleShape)
+                    .background(hibikiGrayContainerColor(contentColor))
+                    .playerControlBlend()
+                    .combinedClickable(
+                        hapticFeedbackEnabled = false,
+                        onClick = {
+                            hapticManager.perform(HapticEvent.PRESS)
+                            onShareClick()
+                        },
+                        onLongClick =
+                            onAltShareClick?.let { altShare ->
+                                {
+                                    hapticManager.perform(HapticEvent.LONG_PRESS)
+                                    altShare { isCopied = true }
+                                }
+                            },
+                    ).semantics {
+                        contentDescription = shareDescription
+                        role = Role.Button
+                    },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = if (isCopied) MetrolistIcons.Default.Check else HibikiIosShareIcon,
+                contentDescription = null,
+                tint = hibikiGrayContentColor(contentColor),
+                modifier = Modifier.size(24.dp),
+            )
+        }
+        if (onCastClick != null) {
+            HibikiGrayCircleButton(
+                icon = if (isCasting) MetrolistIcons.Filled.Cast else MetrolistIcons.Outlined.Cast,
+                contentDescription = stringResource(Res.string.cast),
+                onClick = onCastClick,
+                contentColor = contentColor,
+                buttonSize = buttonSize,
+                isActive = isCasting,
+            )
+        }
+        HibikiGrayCircleButton(
+            icon = MetrolistIcons.AutoMirrored.Filled.PlaylistPlay,
+            contentDescription = stringResource(Res.string.queue),
+            onClick = onQueueClick,
+            contentColor = contentColor,
+            buttonSize = buttonSize,
+            iconSize = 26.dp,
+        )
+        HibikiGrayCircleButton(
+            icon = MetrolistIcons.Default.MoreHoriz,
+            contentDescription = stringResource(Res.string.more_options),
+            onClick = onMoreClick,
+            contentColor = contentColor,
+            buttonSize = buttonSize,
+            iconSize = 26.dp,
+            modifier = Modifier.navigationPopupSource(),
         )
     }
 }

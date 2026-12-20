@@ -30,17 +30,17 @@ val QueuePeekHeight = 64.dp
 
 val ListItemHeight = 64.dp
 val ListThumbnailSize = 48.dp
-val SmallGridThumbnailHeight = 104.dp
-val GridThumbnailHeight = 128.dp
-val SpeedDialTargetItemSize = 160.dp
+val SmallGridThumbnailHeight = 136.dp
+val GridThumbnailHeight = 176.dp
+val SpeedDialTargetItemSize = 176.dp
 
-val GridTileSpacing = 6.dp
+val GridTileSpacing = 12.dp
 
-val CarouselItemSize = 115.dp
-val CarouselItemSpacing = 5.dp
-val CarouselItemCornerRadius = 12.dp
+val CarouselItemSize = 168.dp
+val CarouselItemSpacing = 12.dp
+val CarouselItemCornerRadius = 16.dp
 
-val GridRowSpacing = 12.dp
+val GridRowSpacing = 16.dp
 
 val GridScreenPadding = 16.dp
 
@@ -54,7 +54,7 @@ fun gridCaptionHeight(largeText: Boolean): Dp =
         4.dp + lines + GridCaptionSafeSpace
     }
 
-val ThumbnailCornerRadius = 4.dp
+val ThumbnailCornerRadius = 16.dp
 
 val WideNavigationRailExpandedWidth = 220.dp
 val WideNavigationRailCollapsedWidth = 96.dp
@@ -96,7 +96,7 @@ data class TileGridCells(
     }
 }
 
-// Expanded sections fit as many ~160dp tiles as the width allows, but never fewer than two, so narrow phones keep two columns.
+// Expanded sections fit as many ~176dp tiles as the width allows, but never fewer than two, so narrow phones keep two columns.
 data object SectionGridCells : GridCells {
     override fun Density.calculateCrossAxisCellSizes(
         availableSize: Int,
@@ -133,13 +133,8 @@ fun speedDialLayout(
     size: GridItemSize,
 ): SpeedDialLayout {
     val target = SpeedDialTargetItemSize * (size.thumbnailHeight / GridThumbnailHeight)
-    val minColumns = if (size == GridItemSize.BIG) 3 else 4
+    val minColumns = if (size == GridItemSize.BIG) 2 else 3
     val columns = (availableWidth / target).toInt().coerceAtLeast(minColumns)
-    val rows =
-        when {
-            columns >= 6 -> 1
-            columns >= 4 -> 2
-            else -> 3
-        }
+    val rows = if (columns >= 6) 1 else 2
     return SpeedDialLayout(columns, rows)
 }

@@ -254,6 +254,10 @@ fun rememberMetrolistSettingsRegistry(
     )
 
     builder.rootGroup(
+        stringResource(Res.string.app_name),
+        SettingsPageId.HIBIKI,
+    )
+    builder.rootGroup(
         stringResource(Res.string.settings_interface),
         SettingsPageId.APPEARANCE,
         SettingsPageId.CONTENT,

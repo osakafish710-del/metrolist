@@ -52,6 +52,62 @@ internal fun SettingsUiRegistryBuilder.registerPlaybackSettings(host: SharedSett
             )
         }
     page(
+        id = SettingsPageId.HIBIKI,
+        title = stringResource(Res.string.app_name),
+        subtitle = stringResource(Res.string.hibiki_settings_subtitle),
+        icon = MetrolistIcons.Outlined.LibraryMusic,
+        tone = SettingsTone.PURPLE,
+    ) {
+        group("hibiki", stringResource(Res.string.app_name)) {
+            switch(
+                id = "hibikiStudyMode",
+                title = stringResource(Res.string.hibiki_study_mode),
+                description = stringResource(Res.string.hibiki_study_mode_description),
+                checked = settings.hibikiStudyMode,
+            ) { settings.hibikiStudyMode = it }
+            val upsamplingChoices =
+                listOf(
+                    SettingsChoice("0", stringResource(Res.string.hibiki_upsampling_off)),
+                    SettingsChoice("48", "48 kHz"),
+                    SettingsChoice("96", "96 kHz"),
+                    SettingsChoice("192", "192 kHz"),
+                )
+            choice(
+                id = "hibikiUpsamplingRateKhz",
+                title = stringResource(Res.string.hibiki_upsampling),
+                valueLabel = upsamplingChoices.firstOrNull { it.id == settings.hibikiUpsamplingRateKhz.toString() }?.label,
+                choices = upsamplingChoices,
+                selectedChoiceId = settings.hibikiUpsamplingRateKhz.toString(),
+                description = stringResource(Res.string.hibiki_upsampling_description),
+                enabled = !settings.hibikiBitPerfect,
+            ) { settings.hibikiUpsamplingRateKhz = it.toIntOrNull() ?: 192 }
+            val fontChoices =
+                listOf(
+                    SettingsChoice("SYSTEM", stringResource(Res.string.hibiki_font_system)),
+                    SettingsChoice("MPLUS_ROUNDED", stringResource(Res.string.hibiki_font_rounded)),
+                    SettingsChoice("SHIPPORI_MINCHO", stringResource(Res.string.hibiki_font_mincho)),
+                    SettingsChoice("DOTGOTHIC", "DotGothic16"),
+                    SettingsChoice("RAMPART", "Rampart One"),
+                    SettingsChoice("KAISEI_DECOL", "Kaisei Decol"),
+                    SettingsChoice("YUSEI_MAGIC", "Yusei Magic"),
+                    SettingsChoice("ZEN_DOTS", "Zen Dots"),
+                )
+            choice(
+                id = "hibikiFontPreset",
+                title = stringResource(Res.string.fonts),
+                valueLabel = fontChoices.firstOrNull { it.id == settings.hibikiFontPreset }?.label,
+                choices = fontChoices,
+                selectedChoiceId = settings.hibikiFontPreset,
+            ) { settings.hibikiFontPreset = it }
+            switch(
+                id = "hibikiBitPerfect",
+                title = stringResource(Res.string.hibiki_bit_perfect),
+                description = stringResource(Res.string.hibiki_bit_perfect_description),
+                checked = settings.hibikiBitPerfect,
+            ) { settings.hibikiBitPerfect = it }
+        }
+    }
+    page(
         id = SettingsPageId.PLAYER,
         title = stringResource(Res.string.player_settings_title),
         subtitle = stringResource(Res.string.settings_player_audio_description),
@@ -400,54 +456,6 @@ internal fun SettingsUiRegistryBuilder.registerPlaybackSettings(host: SharedSett
                     settings.autoDownloadPlaylistAdditions = enabled
                 }
             }
-        }
-        group("hibiki", stringResource(Res.string.app_name)) {
-            switch(
-                id = "hibikiStudyMode",
-                title = stringResource(Res.string.hibiki_study_mode),
-                description = stringResource(Res.string.hibiki_study_mode_description),
-                checked = settings.hibikiStudyMode,
-            ) { settings.hibikiStudyMode = it }
-            val upsamplingChoices =
-                listOf(
-                    SettingsChoice("0", stringResource(Res.string.hibiki_upsampling_off)),
-                    SettingsChoice("48", "48 kHz"),
-                    SettingsChoice("96", "96 kHz"),
-                    SettingsChoice("192", "192 kHz"),
-                )
-            choice(
-                id = "hibikiUpsamplingRateKhz",
-                title = stringResource(Res.string.hibiki_upsampling),
-                valueLabel = upsamplingChoices.firstOrNull { it.id == settings.hibikiUpsamplingRateKhz.toString() }?.label,
-                choices = upsamplingChoices,
-                selectedChoiceId = settings.hibikiUpsamplingRateKhz.toString(),
-                description = stringResource(Res.string.hibiki_upsampling_description),
-                enabled = !settings.hibikiBitPerfect,
-            ) { settings.hibikiUpsamplingRateKhz = it.toIntOrNull() ?: 192 }
-            val fontChoices =
-                listOf(
-                    SettingsChoice("SYSTEM", stringResource(Res.string.hibiki_font_system)),
-                    SettingsChoice("MPLUS_ROUNDED", stringResource(Res.string.hibiki_font_rounded)),
-                    SettingsChoice("SHIPPORI_MINCHO", stringResource(Res.string.hibiki_font_mincho)),
-                    SettingsChoice("DOTGOTHIC", "DotGothic16"),
-                    SettingsChoice("RAMPART", "Rampart One"),
-                    SettingsChoice("KAISEI_DECOL", "Kaisei Decol"),
-                    SettingsChoice("YUSEI_MAGIC", "Yusei Magic"),
-                    SettingsChoice("ZEN_DOTS", "Zen Dots"),
-                )
-            choice(
-                id = "hibikiFontPreset",
-                title = stringResource(Res.string.fonts),
-                valueLabel = fontChoices.firstOrNull { it.id == settings.hibikiFontPreset }?.label,
-                choices = fontChoices,
-                selectedChoiceId = settings.hibikiFontPreset,
-            ) { settings.hibikiFontPreset = it }
-            switch(
-                id = "hibikiBitPerfect",
-                title = stringResource(Res.string.hibiki_bit_perfect),
-                description = stringResource(Res.string.hibiki_bit_perfect_description),
-                checked = settings.hibikiBitPerfect,
-            ) { settings.hibikiBitPerfect = it }
         }
         if (host.platform != SettingsPlatform.DESKTOP) {
             group("device", stringResource(Res.string.appearance_misc)) {

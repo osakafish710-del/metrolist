@@ -40,7 +40,7 @@ import com.metrolist.shared.utils.artworkColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-val DefaultThemeColor = Color(0xFF6750A4)
+val DefaultThemeColor = Color(0xFF7B5CD6)
 
 val LocalPlayerDarkThemeColorScheme = staticCompositionLocalOf<ColorScheme?> { null }
 
@@ -146,9 +146,69 @@ fun themeColorScheme(
     val contrast = contrastLevel.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0) ?: 0.0
     val style = resolvePaletteStyle(paletteStyle, seed ?: DefaultThemeColor, seedFromArtwork)
     val scheme = generatedColorScheme(seed ?: DefaultThemeColor, isDark, style, contrast)
-    if (seed == DefaultThemeColor || scheme.isLegible(isDark)) return scheme
-    Logger.w("Theme", "Generated $paletteStyle palette is illegible; using the default seed")
-    return generatedColorScheme(DefaultThemeColor, isDark, style, contrast)
+    val useDefaultSeed = seed == null || seed == DefaultThemeColor || !scheme.isLegible(isDark)
+    val resolved =
+        if (useDefaultSeed && seed != null && seed != DefaultThemeColor) {
+            Logger.w("Theme", "Generated $paletteStyle palette is illegible; using the default seed")
+            generatedColorScheme(DefaultThemeColor, isDark, style, contrast)
+        } else {
+            scheme
+        }
+    return if (isDark) resolved else resolved.hibikiLight(useHibikiAccent = useDefaultSeed)
+}
+
+/**
+ * Hibiki's light palette: lavender page, white cards and near-black text, whatever seed generated the scheme.
+ * The purple accent roles are only pinned for the default seed, so a colour the user picked (or artwork colours
+ * they turned on) still drives the accent. [ColorScheme.primaryContainer] is the filled purple itself rather than
+ * a pale tint because the selected chip, the mini player and the current-song row all paint it as a solid fill
+ * with [ColorScheme.onPrimaryContainer] text, and the mock shows those as solid purple with white text.
+ * White cards are [ColorScheme.surfaceContainerLow] / [ColorScheme.surfaceContainerLowest];
+ * [ColorScheme.surfaceContainer] stays lavender for chips, search fields and grouped rows that sit on the page.
+ */
+private fun ColorScheme.hibikiLight(useHibikiAccent: Boolean): ColorScheme {
+    val surfaces =
+        copy(
+            background = Color(0xFFF4F1FA),
+            onBackground = Color(0xFF171321),
+            surface = Color(0xFFF4F1FA),
+            onSurface = Color(0xFF171321),
+            surfaceVariant = Color(0xFFE7E1F5),
+            onSurfaceVariant = Color(0xFF6E6785),
+            surfaceTint = if (useHibikiAccent) Color(0xFF7B5CD6) else primary,
+            inverseSurface = Color(0xFF2A2140),
+            inverseOnSurface = Color(0xFFF4F1FA),
+            inversePrimary = if (useHibikiAccent) Color(0xFFC9B8FF) else inversePrimary,
+            outline = Color(0xFFC4B8DE),
+            outlineVariant = Color(0xFFDCD4EE),
+            scrim = Color(0xFF171321),
+            surfaceBright = Color(0xFFFFFFFF),
+            surfaceDim = Color(0xFFE6E0F4),
+            surfaceContainer = Color(0xFFECE7F7),
+            surfaceContainerHigh = Color(0xFFE2DAF3),
+            surfaceContainerHighest = Color(0xFFD8CEEF),
+            surfaceContainerLow = Color(0xFFFFFFFF),
+            surfaceContainerLowest = Color(0xFFFFFFFF),
+        )
+    if (!useHibikiAccent) return surfaces
+    return surfaces.copy(
+        primary = Color(0xFF7B5CD6),
+        onPrimary = Color(0xFFFFFFFF),
+        primaryContainer = Color(0xFF7B5CD6),
+        onPrimaryContainer = Color(0xFFFFFFFF),
+        secondary = Color(0xFF6A5AA8),
+        onSecondary = Color(0xFFFFFFFF),
+        secondaryContainer = Color(0xFFE7E0F8),
+        onSecondaryContainer = Color(0xFF46337F),
+        primaryFixed = Color(0xFFE3D9FA),
+        primaryFixedDim = Color(0xFFC9B8F2),
+        onPrimaryFixed = Color(0xFF2E1A66),
+        onPrimaryFixedVariant = Color(0xFF4A3296),
+        secondaryFixed = Color(0xFFE7E0F8),
+        secondaryFixedDim = Color(0xFFD5C9F0),
+        onSecondaryFixed = Color(0xFF2E2452),
+        onSecondaryFixedVariant = Color(0xFF46337F),
+    )
 }
 
 fun resolvePaletteStyle(
