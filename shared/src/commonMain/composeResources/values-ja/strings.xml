@@ -620,10 +620,12 @@
     <string name="hibiki_ranking_japan">日本</string>
     <string name="hibiki_ranking_global">グローバル</string>
     <string name="hibiki_ranking_rising">急上昇</string>
+    <string name="hibiki_mv">MV</string>
+    <string name="hibiki_audio">音声</string>
     <string name="hibiki_font_system">標準</string>
     <string name="hibiki_font_rounded">丸ゴシック (M PLUS Rounded 1c)</string>
     <string name="hibiki_font_mincho">明朝 (Shippori Mincho)</string>
-    <string name="hibiki_settings_subtitle">勉強モード・アップサンプリング・フォント・ビットパーフェクト</string>
+    <string name="hibiki_settings_subtitle">勉強モード・アップサンプリング・ビットパーフェクト</string>
     <string name="hibiki_genre_jpop">J-POP</string>
     <string name="hibiki_genre_rock">ロック</string>
     <string name="hibiki_genre_anime">アニメ</string>

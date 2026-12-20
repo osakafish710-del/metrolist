@@ -716,3 +716,26 @@ combined with build #8 / on-device feedback into one next build.
 - Verification: ktlint --format clean, git diff --check clean, values-ja XML
   parses with no duplicate keys. Gradle compile not run (daemon issue);
   iOS device verification still needed.
+
+## 2026-12-20 MV pill, video sync, touch targets, font settings
+- User confirmed build #13 works, then asked for: an MV button mirroring the
+  lyrics pill, fixing slow/backtracking video switch, better button response,
+  and merging the two font settings into one.
+- MV pill: HibikiPillButton extracted from the lyrics pill; portrait and
+  landscape rows are SpaceBetween with lyrics left and MV right (same grey
+  pill). Shows "音声" while video is active, disabled while resolving, only
+  when showVideoButton. Strings hibiki_mv / hibiki_audio (base + ja).
+- Video switch: surface player started playing from 0 before the first seek
+  landed, then jumped; also waited out a 2s cooldown while audio moved on.
+  Now playback is gated until positionSynchronized (driftRecoveryFailed still
+  plays), no cooldown before first sync, and a lagging seek completion
+  immediately re-seeks to the current audio position.
+- Touch: pill vertical padding 9->13dp (48dp target), shuffle/repeat
+  48->56dp. No overlay was found absorbing taps on the controls.
+- Fonts: preset choice moved from Settings > Hibiki into
+  Appearance > Fonts beside custom font import/reset; Hibiki page no longer
+  has a font item. Same hibikiFontPreset key, saved value unchanged. Fonts
+  page now registers whenever FONTS is available.
+- Verification: ktlint --format clean, git diff --check clean, strings XML
+  parses. Gradle compile not run (daemon localhost issue); device check
+  still needed.

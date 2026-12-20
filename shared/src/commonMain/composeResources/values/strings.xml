@@ -6085,10 +6085,12 @@
     <string name="hibiki_ranking_global">Global</string>
     <string name="hibiki_ranking_rising">Rising</string>
     <string name="hibiki_hd">HD</string>
+    <string name="hibiki_mv">MV</string>
+    <string name="hibiki_audio">Audio</string>
     <string name="hibiki_font_system">Standard</string>
     <string name="hibiki_font_rounded">Rounded (M PLUS Rounded 1c)</string>
     <string name="hibiki_font_mincho">Mincho (Shippori Mincho)</string>
-    <string name="hibiki_settings_subtitle">Study mode, upsampling, font, bit-perfect</string>
+    <string name="hibiki_settings_subtitle">Study mode, upsampling, bit-perfect</string>
     <string name="hibiki_genre_jpop">J-POP</string>
     <string name="hibiki_genre_rock">Rock</string>
     <string name="hibiki_genre_anime">Anime</string>

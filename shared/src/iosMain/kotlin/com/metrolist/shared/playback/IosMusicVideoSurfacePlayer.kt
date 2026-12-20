@@ -132,9 +132,11 @@ internal class IosMusicVideoSurfacePlayer(
         latestTargetPositionMs = targetPositionMs
         latestTargetUpdatedAt = TimeSource.Monotonic.markNow()
         applyPendingSeek()
-        if (playing && player.rate != playbackSpeed) {
+        // Do not start from 0 while the first seek is still landing; that is the
+        // visible rewind-then-jump when switching to video.
+        if (playing && (seekLifecycle.positionSynchronized || driftRecoveryFailed) && player.rate != playbackSpeed) {
             player.rate = playbackSpeed
-        } else if (!playing && player.rate != 0f) {
+        } else if ((!playing || (!seekLifecycle.positionSynchronized && !driftRecoveryFailed)) && player.rate != 0f) {
             player.pause()
         }
     }
@@ -165,7 +167,11 @@ internal class IosMusicVideoSurfacePlayer(
         if (closed || !itemReady || !foreground) return
         if (seekLifecycle.seekInFlight) return
         val sinceLastSeekMs = seekCooldownStartedAt?.elapsedNow()?.inWholeMilliseconds
-        if (sinceLastSeekMs != null && sinceLastSeekMs < SEEK_RETRY_COOLDOWN_MS && !userSeekPending) return
+        if (sinceLastSeekMs != null && sinceLastSeekMs < SEEK_RETRY_COOLDOWN_MS && !userSeekPending &&
+            completedSeekGeneration > 0L
+        ) {
+            return
+        }
         val currentMs = (CMTimeGetSeconds(player.currentTime()) * 1000.0).toLong()
         val targetPositionMs = latestTargetPositionMs
         val driftToleranceMs = if (sinceLastSeekMs == null) SEEK_DRIFT_TOLERANCE_MS else SEEK_POST_SEEK_DRIFT_TOLERANCE_MS
@@ -215,7 +221,9 @@ internal class IosMusicVideoSurfacePlayer(
                     return@seekToTime
                 }
             }
-            if (userSeekPending) {
+            if (userSeekPending || !stillAligned) {
+                // Audio kept moving during the seek; chase it now instead of
+                // waiting out the cooldown visibly out of sync.
                 seekCooldownStartedAt = null
                 applyPendingSeek()
             }

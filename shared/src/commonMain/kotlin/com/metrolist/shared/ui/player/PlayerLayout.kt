@@ -134,7 +134,9 @@ import com.metrolist.shared.generated.resources.cast
 import com.metrolist.shared.generated.resources.close
 import com.metrolist.shared.generated.resources.collapse
 import com.metrolist.shared.generated.resources.expand
+import com.metrolist.shared.generated.resources.hibiki_audio
 import com.metrolist.shared.generated.resources.hibiki_hd
+import com.metrolist.shared.generated.resources.hibiki_mv
 import com.metrolist.shared.generated.resources.link_copied_to_clipboard
 import com.metrolist.shared.generated.resources.loading
 import com.metrolist.shared.generated.resources.local
@@ -1688,12 +1690,27 @@ internal fun LandscapePlayerContent(
                     ) {
                         Column(modifier = Modifier.fillMaxWidth()) {
                             if (hibikiAmazonStyle) {
-                                Row(modifier = Modifier.fillMaxWidth()) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
                                     HibikiLyricsPillButton(
                                         isActive = uiState.isLyricsVisible,
                                         onClick = { onIsLyricsVisibleChange(!uiState.isLyricsVisible) },
                                         contentColor = controlsColor,
                                     )
+                                    if (showVideoButton) {
+                                        HibikiPillButton(
+                                            text =
+                                                stringResource(
+                                                    if (isVideoModeActive) Res.string.hibiki_audio else Res.string.hibiki_mv,
+                                                ),
+                                            isActive = isVideoModeActive,
+                                            onClick = { playerConnection?.setVideoMode(!isVideoModeActive) },
+                                            contentColor = controlsColor,
+                                            enabled = !isVideoModeResolving,
+                                        )
+                                    }
                                 }
                                 Spacer(modifier = Modifier.height(if (compactHeight) 10.dp else 16.dp))
                             }
@@ -2356,12 +2373,31 @@ internal fun HibikiLyricsPillButton(
     contentColor: Color,
     modifier: Modifier = Modifier,
 ) {
+    HibikiPillButton(
+        text = stringResource(Res.string.lyrics),
+        isActive = isActive,
+        onClick = onClick,
+        contentColor = contentColor,
+        modifier = modifier,
+    )
+}
+
+@Composable
+internal fun HibikiPillButton(
+    text: String,
+    isActive: Boolean,
+    onClick: () -> Unit,
+    contentColor: Color,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
     val hapticManager = rememberMetrolistHaptics()
     Surface(
         onClick = {
             hapticManager.toggle(!isActive)
             onClick()
         },
+        enabled = enabled,
         shape = RoundedCornerShape(50),
         color = if (isActive) contentColor else hibikiGrayContainerColor(contentColor),
         contentColor =
@@ -2373,10 +2409,11 @@ internal fun HibikiLyricsPillButton(
         modifier = modifier,
     ) {
         Text(
-            text = stringResource(Res.string.lyrics),
+            text = text,
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(horizontal = 22.dp, vertical = 9.dp),
+            // 48dp minimum touch target so the pill is easy to tap.
+            modifier = Modifier.padding(horizontal = 22.dp, vertical = 13.dp),
         )
     }
 }
@@ -2462,7 +2499,7 @@ internal fun HibikiTransportControls(
             },
             modifier =
                 Modifier
-                    .size(48.dp)
+                    .size(56.dp)
                     .then(
                         if (isShuffleOn) {
                             Modifier.clip(CircleShape).background(grayContainer)
@@ -2552,7 +2589,7 @@ internal fun HibikiTransportControls(
             },
             modifier =
                 Modifier
-                    .size(48.dp)
+                    .size(56.dp)
                     .then(
                         if (repeatMode != 0) {
                             Modifier.clip(CircleShape).background(grayContainer)

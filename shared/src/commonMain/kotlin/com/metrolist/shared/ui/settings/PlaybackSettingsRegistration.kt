@@ -81,24 +81,6 @@ internal fun SettingsUiRegistryBuilder.registerPlaybackSettings(host: SharedSett
                 description = stringResource(Res.string.hibiki_upsampling_description),
                 enabled = !settings.hibikiBitPerfect,
             ) { settings.hibikiUpsamplingRateKhz = it.toIntOrNull() ?: 192 }
-            val fontChoices =
-                listOf(
-                    SettingsChoice("SYSTEM", stringResource(Res.string.hibiki_font_system)),
-                    SettingsChoice("MPLUS_ROUNDED", stringResource(Res.string.hibiki_font_rounded)),
-                    SettingsChoice("SHIPPORI_MINCHO", stringResource(Res.string.hibiki_font_mincho)),
-                    SettingsChoice("DOTGOTHIC", "DotGothic16"),
-                    SettingsChoice("RAMPART", "Rampart One"),
-                    SettingsChoice("KAISEI_DECOL", "Kaisei Decol"),
-                    SettingsChoice("YUSEI_MAGIC", "Yusei Magic"),
-                    SettingsChoice("ZEN_DOTS", "Zen Dots"),
-                )
-            choice(
-                id = "hibikiFontPreset",
-                title = stringResource(Res.string.fonts),
-                valueLabel = fontChoices.firstOrNull { it.id == settings.hibikiFontPreset }?.label,
-                choices = fontChoices,
-                selectedChoiceId = settings.hibikiFontPreset,
-            ) { settings.hibikiFontPreset = it }
             switch(
                 id = "hibikiBitPerfect",
                 title = stringResource(Res.string.hibiki_bit_perfect),

@@ -178,7 +178,9 @@ import com.metrolist.shared.generated.resources.album_art
 import com.metrolist.shared.generated.resources.cast
 import com.metrolist.shared.generated.resources.collapse
 import com.metrolist.shared.generated.resources.expand
+import com.metrolist.shared.generated.resources.hibiki_audio
 import com.metrolist.shared.generated.resources.hibiki_hd
+import com.metrolist.shared.generated.resources.hibiki_mv
 import com.metrolist.shared.generated.resources.lyrics
 import com.metrolist.shared.generated.resources.menu_seek_backward
 import com.metrolist.shared.generated.resources.menu_seek_forward
@@ -2795,12 +2797,27 @@ fun PlayerScreen(
                                 )
 
                                 if (hibikiAmazonStyle && !canvasMinimalUi) {
-                                    Row(modifier = Modifier.fillMaxWidth()) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                    ) {
                                         HibikiLyricsPillButton(
                                             isActive = uiState.isLyricsVisible,
                                             onClick = { viewModel.setLyricsVisible(!uiState.isLyricsVisible) },
                                             contentColor = textBackgroundColor,
                                         )
+                                        if (showVideoButton) {
+                                            HibikiPillButton(
+                                                text =
+                                                    stringResource(
+                                                        if (isVideoModeActive) Res.string.hibiki_audio else Res.string.hibiki_mv,
+                                                    ),
+                                                isActive = isVideoModeActive,
+                                                onClick = { playerConnection?.setVideoMode(!isVideoModeActive) },
+                                                contentColor = textBackgroundColor,
+                                                enabled = !isVideoModeResolving,
+                                            )
+                                        }
                                     }
                                     Spacer(modifier = Modifier.height(14.dp))
                                 }

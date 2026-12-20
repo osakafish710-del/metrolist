@@ -605,7 +605,7 @@ internal fun SettingsUiRegistryBuilder.registerAppearanceSettings(host: SharedSe
         }
     }
 
-    if (SettingsPageId.FONTS in host.availablePages && (host.fontPrimaryActions.isNotEmpty() || host.fontDownloadActions.isNotEmpty())) {
+    if (SettingsPageId.FONTS in host.availablePages) {
         page(
             id = SettingsPageId.FONTS,
             title = stringResource(Res.string.fonts),
@@ -613,18 +613,34 @@ internal fun SettingsUiRegistryBuilder.registerAppearanceSettings(host: SharedSe
             icon = MetrolistIcons.Outlined.Tune,
             tone = SettingsTone.ORANGE,
         ) {
-            if (host.fontPrimaryActions.isNotEmpty()) {
-                group("fonts", stringResource(Res.string.fonts)) {
-                    host.fontPrimaryActions.forEach { item ->
-                        action(
-                            item.id,
-                            item.title,
-                            item.description,
-                            confirmationMessage = item.confirmationMessage,
-                            enabled = item.enabled,
-                            onClick = item.onClick,
-                        )
-                    }
+            group("fonts", stringResource(Res.string.fonts)) {
+                val fontChoices =
+                    listOf(
+                        SettingsChoice("SYSTEM", stringResource(Res.string.hibiki_font_system)),
+                        SettingsChoice("MPLUS_ROUNDED", stringResource(Res.string.hibiki_font_rounded)),
+                        SettingsChoice("SHIPPORI_MINCHO", stringResource(Res.string.hibiki_font_mincho)),
+                        SettingsChoice("DOTGOTHIC", "DotGothic16"),
+                        SettingsChoice("RAMPART", "Rampart One"),
+                        SettingsChoice("KAISEI_DECOL", "Kaisei Decol"),
+                        SettingsChoice("YUSEI_MAGIC", "Yusei Magic"),
+                        SettingsChoice("ZEN_DOTS", "Zen Dots"),
+                    )
+                choice(
+                    id = "hibikiFontPreset",
+                    title = stringResource(Res.string.fonts),
+                    valueLabel = fontChoices.firstOrNull { it.id == settings.hibikiFontPreset }?.label,
+                    choices = fontChoices,
+                    selectedChoiceId = settings.hibikiFontPreset,
+                ) { settings.hibikiFontPreset = it }
+                host.fontPrimaryActions.forEach { item ->
+                    action(
+                        item.id,
+                        item.title,
+                        item.description,
+                        confirmationMessage = item.confirmationMessage,
+                        enabled = item.enabled,
+                        onClick = item.onClick,
+                    )
                 }
             }
             if (host.fontDownloadActions.isNotEmpty()) {
