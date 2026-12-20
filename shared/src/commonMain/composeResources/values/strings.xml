@@ -6100,4 +6100,9 @@
     <string name="hibiki_genre_edm">EDM</string>
     <string name="hibiki_genre_western">Western music</string>
     <string name="hibiki_ranking_empty">Ranking is loading or unavailable right now.</string>
+    <string name="hibiki_video_preload">MV preload</string>
+    <string name="hibiki_video_preload_description">Prepare the music video in the background so switching to MV is instant. Preloading downloads some video data.</string>
+    <string name="hibiki_video_preload_wifi_only">Wi-Fi only</string>
+    <string name="hibiki_video_preload_always">Always</string>
+    <string name="hibiki_video_preload_never">Never</string>
 </resources>

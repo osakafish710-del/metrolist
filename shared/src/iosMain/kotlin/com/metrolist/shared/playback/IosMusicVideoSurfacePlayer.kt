@@ -116,7 +116,8 @@ internal class IosMusicVideoSurfacePlayer(
      * Warm the item near [positionMs] while still in audio mode: load the
      * asset, seek (paused) to the audio position and preroll, so the first
      * MV press only has to reveal an already-buffered frame. Called
-     * periodically by the controller on unmetered networks only; each call
+     * periodically by the controller when the MV preload setting
+     * allows it on the current network; each call
      * downloads just the small forward buffer around the position.
      */
     fun preload(positionMs: Long) {

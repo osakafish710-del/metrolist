@@ -635,6 +635,11 @@
     <string name="hibiki_genre_edm">EDM</string>
     <string name="hibiki_genre_western">洋楽</string>
     <string name="hibiki_ranking_empty">ランキングを読み込み中か、今は取得できません。</string>
+    <string name="hibiki_video_preload">MVの先読み</string>
+    <string name="hibiki_video_preload_description">MVにすぐ切り替えられるよう、裏で映像を用意しておきます。先読みでは映像データを少しダウンロードします。</string>
+    <string name="hibiki_video_preload_wifi_only">Wi-Fiのみ</string>
+    <string name="hibiki_video_preload_always">常に</string>
+    <string name="hibiki_video_preload_never">しない</string>
     <string name="genres">ジャンル</string>
     <string name="charts">ランキング</string>
     <string name="lyrics">歌詞</string>

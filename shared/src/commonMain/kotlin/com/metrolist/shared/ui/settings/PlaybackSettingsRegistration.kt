@@ -15,6 +15,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.runtime.Composable
 import com.metrolist.shared.generated.resources.*
+import com.metrolist.shared.settings.HibikiVideoPreloadMode
 import com.metrolist.shared.settings.KeepScreenOnMode
 import com.metrolist.shared.settings.LoudnessLevel
 import com.metrolist.shared.settings.ResumeOnOpenMode
@@ -87,6 +88,29 @@ internal fun SettingsUiRegistryBuilder.registerPlaybackSettings(host: SharedSett
                 description = stringResource(Res.string.hibiki_bit_perfect_description),
                 checked = settings.hibikiBitPerfect,
             ) { settings.hibikiBitPerfect = it }
+            val videoPreloadChoices =
+                listOf(
+                    SettingsChoice(
+                        HibikiVideoPreloadMode.WIFI_ONLY.name,
+                        stringResource(Res.string.hibiki_video_preload_wifi_only),
+                    ),
+                    SettingsChoice(
+                        HibikiVideoPreloadMode.ALWAYS.name,
+                        stringResource(Res.string.hibiki_video_preload_always),
+                    ),
+                    SettingsChoice(
+                        HibikiVideoPreloadMode.NEVER.name,
+                        stringResource(Res.string.hibiki_video_preload_never),
+                    ),
+                )
+            choice(
+                id = "hibikiVideoPreloadMode",
+                title = stringResource(Res.string.hibiki_video_preload),
+                valueLabel = videoPreloadChoices.first { it.id == settings.hibikiVideoPreloadMode.name }.label,
+                choices = videoPreloadChoices,
+                selectedChoiceId = settings.hibikiVideoPreloadMode.name,
+                description = stringResource(Res.string.hibiki_video_preload_description),
+            ) { settings.hibikiVideoPreloadMode = HibikiVideoPreloadMode.valueOf(it) }
         }
     }
     page(

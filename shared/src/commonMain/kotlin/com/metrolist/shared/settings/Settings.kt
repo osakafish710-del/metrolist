@@ -120,6 +120,7 @@ import com.metrolist.shared.constants.HibikiBitPerfectKey
 import com.metrolist.shared.constants.HibikiFontPresetKey
 import com.metrolist.shared.constants.HibikiStudyModeKey
 import com.metrolist.shared.constants.HibikiUpsamplingRateKhzKey
+import com.metrolist.shared.constants.HibikiVideoPreloadModeKey
 import com.metrolist.shared.constants.HiddenHomeItemsJsonKey
 import com.metrolist.shared.constants.HiddenHomeUndoHintShownKey
 import com.metrolist.shared.constants.HiddenLibraryUndoHintShownKey
@@ -740,6 +741,7 @@ class Settings(
     var hibikiUpsamplingRateKhz by preference(HibikiUpsamplingRateKhzKey, 192)
     var hibikiBitPerfect by preference(HibikiBitPerfectKey, false)
     var hibikiFontPreset by preference(HibikiFontPresetKey, "SYSTEM")
+    var hibikiVideoPreloadMode by preference(HibikiVideoPreloadModeKey, HibikiVideoPreloadMode.WIFI_ONLY)
     var enableDiscordIntegration by preference(false)
     var discordRpcShowArtistIcon by preference(true)
     var discordAdvancedMode by preference(false)

@@ -51,6 +51,7 @@ import com.metrolist.shared.model.selectRadioQueueChip
 import com.metrolist.shared.playback.QUEUE_SOURCE_AUTO_MIX
 import com.metrolist.shared.playback.sponsorblock.observeSponsorBlockSkipping
 import com.metrolist.shared.scrobble.ScrobbleManager
+import com.metrolist.shared.settings.HibikiVideoPreloadMode
 import com.metrolist.shared.settings.ResumeOnOpenMode
 import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.state.GlobalYouTubeRepository
@@ -796,11 +797,12 @@ internal class IosPlaybackController(
     private var videoSurfaceHeaders: Map<String, String>? = null
 
     // Video URL resolved ahead of time for the current song so switching to MV
-    // is instant. On unmetered networks the surface player is also created
-    // and preloaded near the audio position (small forward buffer only), so
-    // the first MV press reveals a buffered frame instead of cold-starting
-    // the asset load, seek and buffering. On cellular nothing beyond the
-    // URL is fetched until the user actually switches.
+    // is instant. Depending on the MV preload setting (Wi-Fi only by
+    // default), the surface player is also created and preloaded near the
+    // audio position (small forward buffer only), so the first MV press
+    // reveals a buffered frame instead of cold-starting the asset load,
+    // seek and buffering. Where preloading is off for the current network,
+    // nothing beyond the URL is fetched until the user actually switches.
     private var prefetchedVideoSongId: String? = null
     private var prefetchedVideoResource: PlaybackResource? = null
     private var prefetchedVideoPositionMap: CounterpartPositionMap? = null
@@ -2123,11 +2125,13 @@ internal class IosPlaybackController(
 
     /**
      * Keep the MV surface player warm near the audio position while in audio
-     * mode, so the first MV press shows a frame immediately. Unmetered
-     * networks only: on cellular the preloaded player is released and no
-     * video data is downloaded until the user switches. Each refresh seeks
-     * the paused player to the current position, downloading only its small
-     * forward buffer.
+     * mode, so the first MV press shows a frame immediately. Gated by the
+     * MV preload setting: Wi-Fi only (default) preloads on unmetered
+     * networks, Always also preloads on cellular, and Never disables
+     * preloading entirely. Where preloading is not allowed, the preloaded
+     * player is released and no video data is downloaded until the user
+     * switches. Each refresh seeks the paused player to the current
+     * position, downloading only its small forward buffer.
      */
     private fun startVideoPreload(songId: String) {
         videoPreloadJob?.cancel()
@@ -2144,7 +2148,14 @@ internal class IosPlaybackController(
                     val appActive =
                         UIApplication.sharedApplication.applicationState == UIApplicationState.UIApplicationStateActive
                     var refreshDelayMs = VIDEO_PRELOAD_REFRESH_MS
-                    if (!isVideoModeActive.value && appActive && network.connected && !network.isCellular &&
+                    val preloadMode = Settings.shared.hibikiVideoPreloadMode
+                    val preloadAllowed =
+                        when (preloadMode) {
+                            HibikiVideoPreloadMode.WIFI_ONLY -> network.connected && !network.isCellular
+                            HibikiVideoPreloadMode.ALWAYS -> network.connected
+                            HibikiVideoPreloadMode.NEVER -> false
+                        }
+                    if (!isVideoModeActive.value && appActive && preloadAllowed &&
                         Settings.shared.musicVideoPlaybackEnabled && !guestLocked && !castOwnsPlayback
                     ) {
                         val url = checkNotNull(resource.videoUrl)
@@ -2162,8 +2173,9 @@ internal class IosPlaybackController(
                         // Poll quickly until the item is ready and the first
                         // preload seek has landed, then settle to refreshes.
                         if (!surface.preloaded) refreshDelayMs = VIDEO_PRELOAD_WARMUP_MS
-                    } else if (!isVideoModeActive.value && network.isCellular) {
-                        // Moved to cellular: stop holding buffered video data.
+                    } else if (!isVideoModeActive.value && !preloadAllowed) {
+                        // Preloading not allowed here (cellular in Wi-Fi-only
+                        // mode, or disabled): stop holding buffered video.
                         releaseMusicVideoSurfacePlayer()
                     }
                     delay(refreshDelayMs)
@@ -2281,7 +2293,7 @@ internal class IosPlaybackController(
             isVideoResolving.value = false
             isVideoModeActive.value = false
             videoModeSongId = null
-            // Keep the surface warm for the next MV press (unmetered only).
+            // Keep the surface warm for the next MV press (per preload setting).
             prefetchedVideoSongId?.let { startVideoPreload(it) }
             return
         }

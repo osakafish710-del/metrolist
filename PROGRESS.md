@@ -775,3 +775,19 @@ combined with build #8 / on-device feedback into one next build.
 - Verification: ktlint --format clean, git diff --check clean, static
   audit of the diff. Gradle compile not run (daemon localhost issue);
   device check still needed.
+
+## 2026-12-21 MV preload setting
+- User asked for a setting for MV preloading on mobile data. Added
+  Settings -> Hibiki -> "MVの先読み" (MV preload) choice: Wi-Fiのみ
+  (default, previous behavior) / 常に (also preload on cellular) /
+  しない (no video preload). Stored as HibikiVideoPreloadMode enum via
+  HibikiVideoPreloadModeKey + Settings.shared.hibikiVideoPreloadMode;
+  English + Japanese strings added.
+- IosPlaybackController.startVideoPreload reads the setting each refresh:
+  WIFI_ONLY = connected and not cellular, ALWAYS = any connected network,
+  NEVER = no preload. Where preloading is not allowed the preloaded
+  surface player is released (covers moving to cellular and switching the
+  setting off). URL-only prefetch is unchanged in all modes.
+- Verification: ktlint --format clean, git diff --check clean, strings XML
+  parses with no duplicate keys in base/ja. Gradle compile not run
+  (daemon localhost issue); device check still needed.

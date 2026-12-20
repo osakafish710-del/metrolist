@@ -40,6 +40,12 @@ enum class KeepScreenOnMode {
             }
 }
 
+enum class HibikiVideoPreloadMode {
+    WIFI_ONLY,
+    ALWAYS,
+    NEVER,
+}
+
 enum class AppLayout {
     EXPRESS,
     COMFORTABLE,
