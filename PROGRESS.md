@@ -825,3 +825,27 @@ combined with build #8 / on-device feedback into one next build.
   Gradle compile not run (daemon localhost issue); device check needed,
   especially control readability over bright video and portrait
   edge-to-edge clipping.
+
+## 2026-12-21 MV audio/video sync (video lagging)
+- User report: MV video has delay, not in sync with audio, too slow.
+- Causes in IosMusicVideoSurfacePlayer: drift tolerance 750ms and
+  post-seek tolerance 1500ms meant video up to ~1.5s behind audio was
+  treated as synchronized forever; seek tolerance 0.75s let seeks land
+  well behind target; 2s retry cooldown blocked correction; the sync
+  target was the last reported audio position (no extrapolation); and
+  the video paused during correction seeks while audio kept moving.
+- Fix: drift tolerance 250ms; seek tolerance 0.2s with 200ms lead while
+  playing; cooldown 500ms (bypassed for user/forced seeks and drift
+  over 1.5s); target extrapolated to now from the last report (capped
+  2s); playing drift up to 700ms is closed by rate adjustment (behind:
+  up to 1.35x, ahead: down to 0.7x, 80ms deadband) instead of seeking;
+  larger drift seeks immediately; starting playback with a stale
+  preloaded frame (>250ms off) forces a seek; once a frame has
+  rendered the video keeps playing through correction seeks instead of
+  pausing and falling further behind. Slow-seek retry budget raised
+  (2s threshold, 5 corrections) so tighter tolerances do not kill
+  video mode on slow networks.
+- Verification: ktlint --format clean, git diff --check clean, static
+  audit (all constants defined and used, helper call sites checked).
+  Gradle compile not run (daemon localhost issue); device check
+  needed for perceived lip sync.
