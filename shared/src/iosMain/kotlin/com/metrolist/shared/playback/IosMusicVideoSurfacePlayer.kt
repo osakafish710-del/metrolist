@@ -41,6 +41,11 @@ internal class IosMusicVideoSurfacePlayer(
     private var closed = false
     private var surfaceGeneration = 0L
     private var attachedSurfaceGeneration: Long? = null
+
+    // The player screen and the study-mode overlay can hold the same
+    // surface at once; only the last detach pauses it, otherwise closing
+    // study mode would freeze the MV underneath.
+    private var attachCount = 0
     private val seekLifecycle = MusicVideoSeekLifecycle()
     private val driftRetryPolicy = MusicVideoDriftRetryPolicy(SLOW_SEEK_THRESHOLD_MS, MAX_SLOW_SEEK_CORRECTIONS)
     var driftRecoveryFailed = false
@@ -116,26 +121,48 @@ internal class IosMusicVideoSurfacePlayer(
         }
     }
 
-    fun attach(): Long = (++surfaceGeneration).also { attachedSurfaceGeneration = it }
+    fun attach(): Long =
+        (++surfaceGeneration).also {
+            attachedSurfaceGeneration = it
+            attachCount++
+        }
 
     /**
-     * Warm the item near [positionMs] while still in audio mode: load the
-     * asset, seek (paused) to the audio position and preroll, so the first
-     * MV press only has to reveal an already-buffered frame. Called
-     * periodically by the controller when the MV preload setting
-     * allows it on the current network; each call
-     * downloads just the small forward buffer around the position.
+     * Warm the item at [positionMs] while still in audio mode. When the
+     * audio is playing, play muted in sync with it: the buffered window
+     * then always covers the current position and the first MV press only
+     * reveals an already-playing frame. The previous paused seek-refresh
+     * every 15s left the frame stale and its buffer behind the audio, so
+     * the press still waited on a seek into unbuffered video. When the
+     * audio is paused, seek to the position and preroll instead. Called
+     * about once a second by the controller when the MV preload setting
+     * allows it on the current network.
      */
-    fun preload(positionMs: Long) {
+    fun preload(
+        positionMs: Long,
+        playing: Boolean,
+        playbackSpeed: Float,
+    ) {
         if (closed) return
         setForeground(true)
-        synchronize(positionMs, playing = false, playbackSpeed = 1f, surfaceVisible = true)
-        if (player.currentItem?.status == AVPlayerItemStatusReadyToPlay) {
-            preloaded = true
-            if (seekLifecycle.positionSynchronized && player.rate == 0f) {
-                player.prerollAtRate(1f) { }
-            }
+        synchronize(positionMs, playing = playing, playbackSpeed = playbackSpeed, surfaceVisible = true)
+        // Only claim preloaded once the item is ready AND positioned at the
+        // audio position; ReadyToPlay alone used to reveal a stale frame
+        // and then jump seconds later.
+        preloaded =
+            player.currentItem?.status == AVPlayerItemStatusReadyToPlay &&
+            seekLifecycle.positionSynchronized
+        if (preloaded && !playing && player.rate == 0f) {
+            player.prerollAtRate(1f) { }
         }
+    }
+
+    /** Stop muted preload playback (backgrounded, guest lock, cast). */
+    fun pausePreload() {
+        if (closed || attachCount > 0) return
+        expectingProgress = false
+        watchdog.reset()
+        if (player.rate != 0f) player.pause()
     }
 
     fun synchronize(
@@ -364,7 +391,9 @@ internal class IosMusicVideoSurfacePlayer(
     }
 
     fun detach(surfaceGeneration: Long) {
-        if (closed || attachedSurfaceGeneration != surfaceGeneration) return
+        if (closed) return
+        attachCount = (attachCount - 1).coerceAtLeast(0)
+        if (attachCount > 0) return
         attachedSurfaceGeneration = null
         seekLifecycle.setForeground(false)
         expectingProgress = false
@@ -378,6 +407,7 @@ internal class IosMusicVideoSurfacePlayer(
 
     fun close() {
         if (closed) return
+        attachCount = 0
         attachedSurfaceGeneration = null
         seekLifecycle.setForeground(false)
         expectingProgress = false

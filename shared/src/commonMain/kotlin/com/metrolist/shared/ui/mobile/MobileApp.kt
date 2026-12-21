@@ -2369,6 +2369,24 @@ fun MobileApp(
                             onSeek = { playbackController.seekTo(it) },
                             onClose = { Settings.shared.hibikiStudyMode = false },
                             modifier = Modifier.fillMaxSize().zIndex(200f),
+                            showVideoButton =
+                                Settings.shared.musicVideoPlaybackEnabled &&
+                                    !isListenTogetherGuest &&
+                                    playerState.currentSong?.let { song ->
+                                        !song.isLocal && !song.isUploaded && !song.id.startsWith("local_")
+                                    } == true,
+                            isVideoModeActive = playerState.isVideoModeActive,
+                            isVideoResolving = playerState.isVideoResolving,
+                            onSetVideoMode = playbackController::setVideoMode,
+                            videoSurface = { surfaceModifier ->
+                                playerPlatform.MusicVideoSurface(
+                                    modifier = surfaceModifier,
+                                    cornerRadius = 20.dp,
+                                    fillContainer = false,
+                                    showControls = false,
+                                    onFullscreenClick = null,
+                                )
+                            },
                         )
                     }
                     if (expandedPlayerVisible) {

@@ -150,7 +150,7 @@ internal actual fun MobileMusicVideoSurface(
             }
             video.applyPendingSeek()
             firstFrameRendered = video.ready && (video.positionSynchronized || video.preloaded)
-            delay(100)
+            delay(50)
         }
     }
 
@@ -175,6 +175,15 @@ internal actual fun MobileMusicVideoSurface(
                             video.layer.frame = bounds
                             CATransaction.commit()
                         }
+                    }
+                },
+                update = { view ->
+                    // Another surface (study-mode overlay) may have borrowed
+                    // the shared player layer; take it back on recompose so
+                    // returning from study mode does not leave a blank MV.
+                    if (video.layer.superlayer != view.layer) {
+                        view.layer.addSublayer(video.layer)
+                        view.setNeedsLayout()
                     }
                 },
                 modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(cornerRadius)),

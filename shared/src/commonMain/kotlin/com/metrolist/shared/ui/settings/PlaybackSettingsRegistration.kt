@@ -111,6 +111,12 @@ internal fun SettingsUiRegistryBuilder.registerPlaybackSettings(host: SharedSett
                 selectedChoiceId = settings.hibikiVideoPreloadMode.name,
                 description = stringResource(Res.string.hibiki_video_preload_description),
             ) { settings.hibikiVideoPreloadMode = HibikiVideoPreloadMode.valueOf(it) }
+            switch(
+                id = "hibikiKeepVideoMode",
+                title = stringResource(Res.string.hibiki_keep_video_mode),
+                description = stringResource(Res.string.hibiki_keep_video_mode_description),
+                checked = settings.hibikiKeepVideoMode,
+            ) { settings.hibikiKeepVideoMode = it }
         }
     }
     page(

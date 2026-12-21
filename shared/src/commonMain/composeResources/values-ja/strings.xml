@@ -640,6 +640,8 @@
     <string name="hibiki_video_preload_wifi_only">Wi-Fiのみ</string>
     <string name="hibiki_video_preload_always">常に</string>
     <string name="hibiki_video_preload_never">しない</string>
+    <string name="hibiki_keep_video_mode">MVモードを維持</string>
+    <string name="hibiki_keep_video_mode_description">曲が変わってもMVモードのままにします。動画がない曲ではジャケット表示になり、次に動画がある曲でMVに戻ります。</string>
     <string name="genres">ジャンル</string>
     <string name="charts">ランキング</string>
     <string name="lyrics">歌詞</string>

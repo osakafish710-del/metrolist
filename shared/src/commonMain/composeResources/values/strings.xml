@@ -6105,4 +6105,6 @@
     <string name="hibiki_video_preload_wifi_only">Wi-Fi only</string>
     <string name="hibiki_video_preload_always">Always</string>
     <string name="hibiki_video_preload_never">Never</string>
+    <string name="hibiki_keep_video_mode">Keep MV mode</string>
+    <string name="hibiki_keep_video_mode_description">Stay in MV mode when the song changes. Songs without a video show artwork and MV returns on the next song that has one.</string>
 </resources>

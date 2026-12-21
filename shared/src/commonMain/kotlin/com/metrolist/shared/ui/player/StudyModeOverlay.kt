@@ -22,9 +22,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
@@ -55,6 +57,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.close
+import com.metrolist.shared.generated.resources.hibiki_audio
+import com.metrolist.shared.generated.resources.hibiki_mv
 import com.metrolist.shared.generated.resources.hibiki_study_date
 import com.metrolist.shared.generated.resources.hibiki_study_dim
 import com.metrolist.shared.generated.resources.hibiki_study_mode
@@ -94,7 +98,9 @@ private val StudyPlayContainer = Color(0xFF3A3648)
  * bar and previous/play/next. Portrait stacks clock over artwork; landscape
  * puts the artwork on the left and the clock column on the right. No timer.
  * The top-left buttons dim the screen (tap anywhere to bring it back) and
- * close study mode.
+ * close study mode. MV is off by default here even if MV mode is active
+ * underneath; the MV pill reveals the video in place of the artwork, and
+ * hiding it again (or closing study mode) leaves MV mode itself untouched.
  */
 @Composable
 fun StudyModeOverlay(
@@ -111,8 +117,16 @@ fun StudyModeOverlay(
     onSeek: (Long) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    showVideoButton: Boolean = false,
+    isVideoModeActive: Boolean = false,
+    isVideoResolving: Boolean = false,
+    onSetVideoMode: (Boolean) -> Unit = {},
+    videoSurface: @Composable (Modifier) -> Unit = {},
 ) {
     var dimmed by remember { mutableStateOf(false) }
+    // Local to study mode: default is the traditional clock + artwork.
+    var studyVideoVisible by remember { mutableStateOf(false) }
+    val showVideo = studyVideoVisible && isVideoModeActive
     var now by remember { mutableStateOf(Clock.System.now()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -185,7 +199,20 @@ fun StudyModeOverlay(
                     horizontalArrangement = Arrangement.spacedBy(48.dp),
                 ) {
                     val artworkSize = minOf(boxMaxHeight * 0.72f, boxMaxWidth * 0.38f)
-                    StudyArtwork(currentSong, Modifier.size(artworkSize))
+                    if (showVideo) {
+                        Box(
+                            modifier =
+                                Modifier
+                                    .width(minOf(boxMaxWidth * 0.52f, boxMaxHeight * 1.1f))
+                                    .aspectRatio(16f / 9f)
+                                    .clip(RoundedCornerShape(20.dp))
+                                    .background(Color(0xFF2E2A3D)),
+                        ) {
+                            videoSurface(Modifier.fillMaxSize())
+                        }
+                    } else {
+                        StudyArtwork(currentSong, Modifier.size(artworkSize))
+                    }
                     Column(
                         modifier = Modifier.weight(1f),
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -197,6 +224,17 @@ fun StudyModeOverlay(
                         )
                         Spacer(Modifier.height(20.dp))
                         StudySongLine(currentSong)
+                        if (showVideoButton) {
+                            Spacer(Modifier.height(12.dp))
+                            StudyVideoPill(
+                                videoVisible = studyVideoVisible,
+                                resolving = isVideoResolving,
+                                onClick = {
+                                    studyVideoVisible = !studyVideoVisible
+                                    if (studyVideoVisible && !isVideoModeActive) onSetVideoMode(true)
+                                },
+                            )
+                        }
                         Spacer(Modifier.height(14.dp))
                         StudySeekBar(
                             currentSong = currentSong,
@@ -233,9 +271,33 @@ fun StudyModeOverlay(
                     )
                     Spacer(Modifier.height(32.dp))
                     val artworkSize = minOf(boxMaxWidth * 0.66f, boxMaxHeight * 0.32f)
-                    StudyArtwork(currentSong, Modifier.size(artworkSize))
+                    if (showVideo) {
+                        Box(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .aspectRatio(16f / 9f)
+                                    .clip(RoundedCornerShape(20.dp))
+                                    .background(Color(0xFF2E2A3D)),
+                        ) {
+                            videoSurface(Modifier.fillMaxSize())
+                        }
+                    } else {
+                        StudyArtwork(currentSong, Modifier.size(artworkSize))
+                    }
                     Spacer(Modifier.height(24.dp))
                     StudySongLine(currentSong)
+                    if (showVideoButton) {
+                        Spacer(Modifier.height(14.dp))
+                        StudyVideoPill(
+                            videoVisible = studyVideoVisible,
+                            resolving = isVideoResolving,
+                            onClick = {
+                                studyVideoVisible = !studyVideoVisible
+                                if (studyVideoVisible && !isVideoModeActive) onSetVideoMode(true)
+                            },
+                        )
+                    }
                     Spacer(Modifier.height(20.dp))
                     StudySeekBar(
                         currentSong = currentSong,
@@ -533,6 +595,38 @@ private fun StudyTransport(
                 contentDescription = stringResource(Res.string.next),
                 tint = StudyText,
                 modifier = Modifier.size(36.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun StudyVideoPill(
+    videoVisible: Boolean,
+    resolving: Boolean,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier =
+            Modifier
+                .clip(RoundedCornerShape(50))
+                .background(if (videoVisible) StudyBadge else Color.White.copy(alpha = 0.14f))
+                .clickable { onClick() }
+                .padding(horizontal = 28.dp, vertical = 13.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (resolving && videoVisible) {
+            CircularProgressIndicator(
+                color = StudyText,
+                strokeWidth = 2.dp,
+                modifier = Modifier.size(18.dp),
+            )
+        } else {
+            Text(
+                text = stringResource(if (videoVisible) Res.string.hibiki_audio else Res.string.hibiki_mv),
+                color = StudyText,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
             )
         }
     }

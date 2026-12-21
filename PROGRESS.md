@@ -849,3 +849,50 @@ combined with build #8 / on-device feedback into one next build.
   audit (all constants defined and used, helper call sites checked).
   Gradle compile not run (daemon localhost issue); device check
   needed for perceived lip sync.
+
+## 2026-12-21 Keep MV mode across songs, faster first MV, study-mode MV button
+- Keep MV mode: user intent (videoModeWanted) is now separate from
+  whether a video is showing for the current song. New setting
+  Settings -> Hibiki -> "Keep MV mode" (hibikiKeepVideoMode, default
+  on). Song changes (auto-advance collector and playQueue/deferred
+  path) re-enter MV automatically; a song without a usable video
+  falls back to artwork and MV returns on the next song that has one.
+  Turning MV off, disabling video playback, casting, guest lock and
+  cancelling local playback clear the intent.
+- First MV press still slow on #19. Rate-limiting cause: the preload
+  seek-refreshed a paused player every 15s with a 4s forward buffer,
+  so at press time the frame was up to 15s stale and the buffered
+  window was already behind the audio position; revealing MV then
+  seeked into unbuffered video and waited on the network. Also the
+  video resolve only started after the song-change collector fired,
+  and `preloaded` was claimed on ReadyToPlay alone.
+- Fix: where the MV preload setting allows it (Wi-Fi only by
+  default), the muted surface player now plays in sync with the
+  audio (re-synced every 1s, warmup poll 250ms), so the buffered
+  window always covers the current position and the press only
+  reveals a playing frame. Trade-off: this downloads the video
+  stream while listening on allowed networks (previously ~1/4);
+  Never / cellular in Wi-Fi-only mode still downloads nothing until
+  MV is pressed. Background/guest/cast pauses the muted player;
+  warm-up failures recreate the player (max 3) instead of poisoning
+  the first press via driftRecoveryFailed. Video resolve now also
+  starts in playQueue in parallel with audio resolution (pending
+  song accepted, collector reuses the result). `preloaded` requires
+  ReadyToPlay AND position synchronized. First-frame poll 100->50ms.
+- Study mode: MV pill button added (portrait + landscape). Default
+  is the traditional clock + artwork even if MV mode is active
+  underneath; pressing MV reveals 16:9 video in place of the
+  artwork (full width portrait, left column landscape), pressing
+  again hides it locally without touching MV mode, and closing
+  study mode returns to whatever MV state was underneath. Surface
+  attach is reference-counted and the UIKitView re-adopts the shared
+  player layer on recompose, so closing study mode does not freeze
+  or blank the MV underneath.
+- Verification: ktlint --format clean on changed Kotlin files,
+  git diff --check clean, strings XML parse OK with no duplicate
+  keys (base/ja), static audit (preload call site updated, setting
+  key/registration/strings wired, StudyModeOverlay single caller,
+  attach/detach balance). Gradle compile not run (daemon localhost
+  issue, retried once); iOS compile + device check via CI needed,
+  especially first-press latency on Wi-Fi vs cellular, muted
+  preload data use, and study-mode MV show/hide/close.

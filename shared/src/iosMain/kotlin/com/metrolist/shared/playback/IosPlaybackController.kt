@@ -143,8 +143,16 @@ import kotlin.time.TimeSource
 
 private const val RELATED_SONGS_LIMIT = 20
 private const val SUGGESTION_PREPARE_LEAD_MS = 10_000L
-private const val VIDEO_PRELOAD_REFRESH_MS = 15_000L
-private const val VIDEO_PRELOAD_WARMUP_MS = 1_000L
+
+// The preloaded surface now plays muted in sync with the audio (where the
+// preload setting allows it), so the loop only has to re-sync drift and
+// notice setting/network changes. The old 15s seek-refresh left the frame
+// up to 15s stale with its 4s buffer already behind the audio position,
+// so the first MV press still had to seek into unbuffered video and wait
+// for the network: that was the remaining first-press delay.
+private const val VIDEO_PRELOAD_REFRESH_MS = 1_000L
+private const val VIDEO_PRELOAD_WARMUP_MS = 250L
+private const val VIDEO_PRELOAD_MAX_RECREATES = 3
 
 private class PromotedSuggestion(
     val playbackInstanceId: Long,
@@ -310,6 +318,7 @@ internal class IosPlaybackController(
                 listenTogetherControls(enabled, role, active).playbackLocked
             }.distinctUntilChanged().collect { locked ->
                 if (locked && (isVideoModeActive.value || isVideoResolving.value || videoModeJob?.isActive == true)) {
+                    videoModeWanted = false
                     videoModeRequestId++
                     videoModeJob?.cancel()
                     clearVideoMode()
@@ -624,6 +633,7 @@ internal class IosPlaybackController(
         preResolveKey = null
         radioJob?.cancel()
         sleepTimerController.cancel()
+        videoModeWanted = false
         videoModeRequestId++
         videoModeJob?.cancel()
         clearVideoMode()
@@ -792,6 +802,16 @@ internal class IosPlaybackController(
     private var videoModeSongId: String? = null
     private val failedVideoResourceIds = mutableSetOf<String>()
     private var deferredVideoModeSongId: String? = null
+
+    // The user's MV intent, separate from whether a video is showing for
+    // the current song. With "Keep MV mode" on (default) it survives song
+    // changes: songs without a usable video fall back to artwork and MV
+    // returns automatically on the next song that has one. Turning MV off
+    // (or disabling video playback / casting / guest lock) clears it.
+    private var videoModeWanted = false
+
+    private fun shouldKeepVideoMode(): Boolean = videoModeWanted && Settings.shared.hibikiKeepVideoMode
+
     private var videoSurfacePlayer: IosMusicVideoSurfacePlayer? = null
     private var videoSurfaceUrl: String? = null
     private var videoSurfaceHeaders: Map<String, String>? = null
@@ -1193,6 +1213,7 @@ internal class IosPlaybackController(
         scope.launch {
             snapshotFlow { Settings.shared.musicVideoPlaybackEnabled }.distinctUntilChanged().collect { enabled ->
                 if (!enabled) {
+                    videoModeWanted = false
                     videoModeRequestId++
                     videoModeJob?.cancel()
                     clearVideoMode()
@@ -1207,10 +1228,34 @@ internal class IosPlaybackController(
                     observedSongId = songId
                     if (songId == deferredVideoModeSongId || songId == videoModeSongId) return@collect
                     deferredVideoModeSongId = null
+                    val keepVideo = shouldKeepVideoMode()
+                    if (!keepVideo) videoModeWanted = false
+                    if (song != null && prefetchedVideoSongId == song.id && prefetchedVideoResource != null) {
+                        // Video already resolved in parallel with the audio
+                        // (playQueue prefetch); do not throw it away.
+                        if (keepVideo) {
+                            setVideoMode(true)
+                        } else {
+                            isVideoResolving.value = false
+                            isVideoModeActive.value = false
+                            videoModeSongId = null
+                            videoPlaybackResource.value = null
+                            videoPositionMap.value = null
+                            startVideoPreload(song.id)
+                        }
+                        return@collect
+                    }
                     videoModeRequestId++
                     videoModeJob?.cancel()
                     clearVideoMode()
-                    if (song != null) prefetchVideoResource(song)
+                    if (song != null) {
+                        prefetchVideoResource(song)
+                        // Keep MV mode across the song change. If this song
+                        // has no usable video, setVideoMode falls back to
+                        // artwork and videoModeWanted stays set, so the
+                        // next song with a video returns to MV on its own.
+                        if (keepVideo) setVideoMode(true)
+                    }
                 }
             }
         }
@@ -2104,7 +2149,7 @@ internal class IosPlaybackController(
         }
     }
 
-    override fun toggleVideoMode() = setVideoMode(!isVideoModeActive.value)
+    override fun toggleVideoMode() = setVideoMode(!(isVideoModeActive.value || isVideoResolving.value || videoModeWanted))
 
     internal fun musicVideoSurfacePlayer(
         url: String,
@@ -2137,12 +2182,16 @@ internal class IosPlaybackController(
         videoPreloadJob?.cancel()
         videoPreloadJob =
             scope.launch(Dispatchers.Main) {
+                var recreateAttempts = 0
                 while (isActive) {
                     val resource = prefetchedVideoResource
-                    if (prefetchedVideoSongId != songId || player.currentSong.value?.id != songId ||
-                        resource?.videoUrl == null
-                    ) {
-                        break
+                    if (prefetchedVideoSongId != songId || resource?.videoUrl == null) break
+                    if (player.currentSong.value?.id != songId) {
+                        // Resolved ahead of the audio; wait until this song
+                        // is actually current before syncing to a position.
+                        if (pendingPlayback.value?.song?.id != songId) break
+                        delay(VIDEO_PRELOAD_WARMUP_MS)
+                        continue
                     }
                     val network = PlaybackNetworkStateStore.current
                     val appActive =
@@ -2164,19 +2213,39 @@ internal class IosPlaybackController(
                         val targetPositionMs =
                             prefetchedVideoPositionMap?.mapPosition(rawPositionMs) ?: rawPositionMs
                         val surface = musicVideoSurfacePlayer(url, headers)
-                        if (surface.failed) {
-                            // Drop the broken player; an MV press recreates it.
+                        if (surface.failed || surface.driftRecoveryFailed) {
+                            // A warm-up failure must not poison the first MV
+                            // press (the surface loop would report it and
+                            // drop out of video mode). Recreate a bounded
+                            // number of times, then give up until the press.
                             releaseMusicVideoSurfacePlayer()
-                            break
+                            if (++recreateAttempts > VIDEO_PRELOAD_MAX_RECREATES) break
+                            delay(VIDEO_PRELOAD_WARMUP_MS)
+                            continue
                         }
-                        surface.preload(targetPositionMs)
-                        // Poll quickly until the item is ready and the first
-                        // preload seek has landed, then settle to refreshes.
+                        // Play muted in sync with the audio instead of
+                        // seek-refreshing a paused player every 15s: the
+                        // buffered window then always covers the current
+                        // position, so revealing MV needs no seek into
+                        // unbuffered video. This downloads the video stream
+                        // while listening, which is exactly what the MV
+                        // preload setting gates (Wi-Fi only by default;
+                        // Never / cellular in Wi-Fi-only mode downloads
+                        // nothing until MV is pressed).
+                        surface.preload(
+                            positionMs = targetPositionMs,
+                            playing = player.isPlaying.value,
+                            playbackSpeed = player.playbackSpeed.value,
+                        )
                         if (!surface.preloaded) refreshDelayMs = VIDEO_PRELOAD_WARMUP_MS
                     } else if (!isVideoModeActive.value && !preloadAllowed) {
                         // Preloading not allowed here (cellular in Wi-Fi-only
                         // mode, or disabled): stop holding buffered video.
                         releaseMusicVideoSurfacePlayer()
+                    } else if (!isVideoModeActive.value) {
+                        // Backgrounded / guest / cast: the muted preload
+                        // player must not keep streaming unseen.
+                        videoSurfacePlayer?.pausePreload()
                     }
                     delay(refreshDelayMs)
                 }
@@ -2198,7 +2267,11 @@ internal class IosPlaybackController(
             scope.launch {
                 try {
                     val resolved = resolveVideoResource(song) ?: return@launch
-                    if (player.currentSong.value?.id != song.id) return@launch
+                    if (player.currentSong.value?.id != song.id &&
+                        pendingPlayback.value?.song?.id != song.id
+                    ) {
+                        return@launch
+                    }
                     prefetchedVideoSongId = song.id
                     prefetchedVideoResource = resolved.first
                     prefetchedVideoPositionMap = resolved.second
@@ -2276,6 +2349,10 @@ internal class IosPlaybackController(
 
     override fun setVideoMode(wantVideo: Boolean) {
         if (castOwnsPlayback || controllerPlayback.value != null || !deviceAudioOutputEnabled) return
+        // Record intent up front: it is what "Keep MV mode" carries across
+        // song changes, including while resolving or on a song whose video
+        // turns out to be unusable (artwork fallback, MV returns later).
+        videoModeWanted = wantVideo
         videoModeRequestId++
         val requestId = videoModeRequestId
         videoModeJob?.cancel()
@@ -2298,14 +2375,21 @@ internal class IosPlaybackController(
             return
         }
         if (!Settings.shared.musicVideoPlaybackEnabled || guestLocked) {
+            videoModeWanted = false
             deferredVideoModeSongId = null
             clearVideoMode()
             return
         }
         val song = player.currentSong.value
         if (song == null || !song.canUseVideoMode()) {
+            // Artwork fallback for this song only; videoModeWanted stays
+            // set so MV returns on the next song that has a video.
             deferredVideoModeSongId = null
-            clearVideoMode()
+            isVideoResolving.value = false
+            isVideoModeActive.value = false
+            videoModeSongId = null
+            videoPlaybackResource.value = null
+            videoPositionMap.value = null
             return
         }
         deferredVideoModeSongId = null
@@ -2692,6 +2776,7 @@ internal class IosPlaybackController(
         player.cancelQueueTransition()
         player.pause()
         savePlaybackState()
+        if (shouldKeepVideoMode() && player.currentSong.value != null) setVideoMode(true)
     }
 
     private fun suggestionPrepareLeadMs(): Long = (Settings.shared.crossfadeDuration * 1000f).toLong() + SUGGESTION_PREPARE_LEAD_MS
@@ -3315,10 +3400,17 @@ internal class IosPlaybackController(
 
         audioRecovery.select(song.id)
         if (song.id != player.currentSong.value?.id && deferredVideoModeSongId != song.id) {
-            deferredVideoModeSongId = null
+            val keepVideo = shouldKeepVideoMode()
+            if (!keepVideo) videoModeWanted = false
             videoModeRequestId++
             videoModeJob?.cancel()
             clearVideoMode()
+            // Re-enter MV once this song actually starts (existing deferred
+            // mechanism), and resolve the video in parallel with the audio
+            // instead of only after the song-change collector fires, so an
+            // early MV press does not wait on a cold resolve.
+            deferredVideoModeSongId = song.id.takeIf { keepVideo }
+            prefetchVideoResource(song)
         }
         Settings.shared.pendingContinuePlayback = false
         queuedContinuePlayback?.cancel()
@@ -3548,6 +3640,7 @@ internal class IosPlaybackController(
         val playing = pendingPlayback.value?.startPlaying ?: presentationState.value.isPlaying
         // Reserve ownership before any resolver suspension, so route recovery cannot resume local output.
         castManager.reserve(device)
+        videoModeWanted = false
         videoModeRequestId++
         videoModeJob?.cancel()
         clearVideoMode()

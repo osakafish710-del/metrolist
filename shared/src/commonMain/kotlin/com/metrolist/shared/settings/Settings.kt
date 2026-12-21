@@ -118,6 +118,7 @@ import com.metrolist.shared.constants.GridItemSizeKey
 import com.metrolist.shared.constants.HasNewUploadsKey
 import com.metrolist.shared.constants.HibikiBitPerfectKey
 import com.metrolist.shared.constants.HibikiFontPresetKey
+import com.metrolist.shared.constants.HibikiKeepVideoModeKey
 import com.metrolist.shared.constants.HibikiStudyModeKey
 import com.metrolist.shared.constants.HibikiUpsamplingRateKhzKey
 import com.metrolist.shared.constants.HibikiVideoPreloadModeKey
@@ -742,6 +743,7 @@ class Settings(
     var hibikiBitPerfect by preference(HibikiBitPerfectKey, false)
     var hibikiFontPreset by preference(HibikiFontPresetKey, "SYSTEM")
     var hibikiVideoPreloadMode by preference(HibikiVideoPreloadModeKey, HibikiVideoPreloadMode.WIFI_ONLY)
+    var hibikiKeepVideoMode by preference(HibikiKeepVideoModeKey, true)
     var enableDiscordIntegration by preference(false)
     var discordRpcShowArtistIcon by preference(true)
     var discordAdvancedMode by preference(false)
